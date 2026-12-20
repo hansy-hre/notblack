@@ -37,6 +37,8 @@ header{background:var(--ink);color:var(--bg)}
 #sync{font-size:13px;opacity:.7}
 #allm{background:transparent;color:var(--bg);border:1px solid color-mix(in srgb,var(--bg) 35%,transparent);min-height:40px}
 #allm[aria-pressed=true]{background:var(--bg);color:var(--ink)}
+.mi summary{display:grid;grid-template-columns:minmax(0,1.6fr) repeat(3,minmax(0,1fr)) auto;gap:10px;align-items:center;padding:14px 16px;cursor:pointer;list-style:none;border-top:1px solid var(--line)}.mi:first-child summary{border-top:0}.mi summary::-webkit-details-marker{display:none}.mi summary:hover{background:var(--soft)}.mi summary small{display:block;font-size:12px;color:var(--mut)}.mib{padding:4px 16px 16px;background:color-mix(in srgb,var(--soft) 40%,transparent)}
+@media(max-width:700px){.mi summary{grid-template-columns:minmax(0,1fr) auto auto}.mi summary>span:nth-child(3),.mi summary>span:nth-child(4){display:none}}
 .login{max-width:420px;margin:40px auto}.login form{display:flex;gap:10px;margin-top:14px}.login input{flex:1;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:10px 12px;font-size:18px;color:var(--ink);letter-spacing:.1em}
 .alltime{display:flex;flex-wrap:wrap;gap:8px 28px;align-items:baseline;margin-bottom:16px}
 .alltime b{font-size:clamp(30px,5vw,44px);letter-spacing:-.02em;line-height:1}
@@ -476,9 +478,14 @@ function vIng(){
     {h:'Stock (packs)',f:r=>`<span class="stk"><button data-act="stock" data-id="${esc(r.id)}" data-d="-1" aria-label="One less">−</button><b>${fmt(r.stock,1)}</b><button data-act="stock" data-id="${esc(r.id)}" data-d="1" aria-label="One more">+</button></span>`},
     {h:'Reorder at',n:1,f:r=>r.min===''||r.min==null?'—':fmt(r.min,1)},
     {h:'Status',f:r=>+r.min>0&&(+r.stock||0)<=+r.min?'<span class="pill x">Reorder</span>':'<span class="pill k">OK</span>'},
-    {h:'Value',n:1,f:r=>fmt((+r.stock||0)*(+r.packPrice||0))}],a,'ingredients','Add your first ingredient — for example coffee beans: price of a 1 kg bag, pack size 1, unit kg.');
+    {h:'Value',n:1,f:r=>fmt((+r.stock||0)*(+r.packPrice||0))}],a,'ingredients','Add your first ingredient — for example coffee beans: price of a 1 kg bag, pack size 1, unit kg.')+ingMenuSection();
 }
 
+function ingMenuSection(){
+  const a=menuAll();
+  return `<div class="top" style="margin:30px 0 10px"><div><h2 style="margin:0">Menu items</h2><p class="mut" style="font-size:14px">What each item costs from these ingredients — tap an item to see the breakdown</p></div><div class="tools"><button data-act="pbopen" data-id="">+ Add menu item</button></div></div>`+
+  (a.length?`<div class="days">${a.map(m=>{const tot=m.cost||0;return `<details class="mi"><summary><span><b>${esc(m.name)}</b><small>${esc(m.category||'')}</small></span><span><small>Cost</small>${m.lines.length?fmt(tot,2):'—'}</span><span><small>Price</small>${m.price?fmt(m.price):'—'}</span><span><small>Margin</small>${pct(m.gm)}</span><span><span class="pill ${m.status==='OK'?'k':'x'}">${esc(m.status)}</span></span></summary><div class="mib">${m.lines.length?`<div class="scroll"><table><thead><tr><th>Ingredient</th><th class="n">Qty</th><th class="n">Unit cost</th><th class="n">Cost</th><th class="n">Share</th></tr></thead><tbody>${m.lines.map(l=>`<tr><td>${esc(l.name)}</td><td class="n">${fmt(l.qty,1)} ${esc(l.u)}</td><td class="n">${l.cb==null?'<span class="bad">no price</span>':fmt(l.cb,l.cb<1?3:2)+' / '+esc(l.u)}</td><td class="n">${l.cost==null?'—':fmt(l.cost,2)}</td><td class="n">${tot&&l.cost!=null?pct(l.cost/tot):''}</td></tr>`).join('')}<tr class="plb"><td>Total cost</td><td></td><td></td><td class="n">${fmt(tot,2)}</td><td></td></tr></tbody></table></div>`:'<p class="mut">No recipe yet.</p>'}<div class="tools" style="margin-top:10px"><button class="ghost" data-act="pbopen" data-id="${esc(m.id)}">Edit recipe &amp; price</button><button class="ghost" data-act="card" data-id="${esc(m.id)}">Cost card</button></div></div></details>`}).join('')}</div>`:'<div class="tw"><p class="empty">No menu items yet — add one and build its recipe from the ingredients above.</p></div>');
+}
 function vMenu(){
   const a=menuAll(),costed=a.filter(m=>isFinite(m.cp)&&m.status!=='No recipe'),att=a.filter(m=>m.status!=='OK').length;
   const avg=costed.length?costed.reduce((s,m)=>s+m.cp,0)/costed.length:NaN;
@@ -1025,6 +1032,7 @@ $('#view').addEventListener('click',e=>{
   else if(a==='addday'){const d=b.dataset.d,c=b.dataset.col,pre={date:d};if(c==='shifts'){const sv=S.data.sales[d];pre.cashSales=sv&&sv.cash!==''?sv.cash:'';pre.paidOut=sum(list('barista').filter(x=>x.date===d),'out')||''}openForm(c,null,pre)}
   else if(a==='month'){S.month=b.dataset.m;syncMon();S.built='';render()}
   else if(a==='recpay'||a==='instpay'){comPay(a,b)}
+  else if(a==='pbopen'){pbLoad(b.dataset.id||'');go('pricing')}
   else if(a==='logout'){logout('Signed out')}
   else if(a==='copypl'){navigator.clipboard.writeText(plText()).then(()=>toast('P&L copied'),()=>toast('Copy was blocked'))}
   else if(a==='copyrep'){navigator.clipboard.writeText(reportText()).then(()=>toast('Report copied'),()=>toast('Copy was blocked'))}
