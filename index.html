@@ -400,7 +400,7 @@ function vDash(){
     [!noInfo.length,noInfo.length?`${noInfo.length} expense(s) this month missing a category or payment method`:'Every expense has a category and payment method','expenses'],
     [!unpaid.length,unpaid.length?`${unpaid.length} unpaid expense(s): ${fmt(sum(unpaid,'amount'))} ${C()}`:'No unpaid expenses this month','expenses'],
     ...(()=>{const br=S.month?budgetRows():[],ov=br.filter(r=>r.p>1),nr=br.filter(r=>r.p>=0.8&&r.p<=1);return br.length?[[!ov.length,ov.length?`${ov.length} categor${ov.length>1?'ies':'y'} over budget: ${ov.map(r=>r.k).join(', ')}`:'No category is over budget','expenses'],[!nr.length,nr.length?`${nr.length} categor${nr.length>1?'ies':'y'} above 80% of budget`:'No category close to its budget','expenses']]:[]})(),
-    ...(()=>{if(!S.month)return [];const {rec,inst}=comDue(S.month),u=rec.concat(inst).filter(x=>!x.exp);return (rec.length||inst.length)?[[!u.length,u.length?`${u.length} rent / installment payment(s) not paid this month: ${fmt(u.reduce((s,x)=>s+x.amt,0))} ${C()}`:'Rent and installments for this month are paid','commitments']]:[]})(),
+    ...(()=>{if(!S.month)return [];const {rec,inst}=comDue(S.month),u=rec.concat(inst).filter(x=>!x.exp);return (rec.length||inst.length)?[[!u.length,u.length?`${u.length} rent / installment payment(s) not paid this month: ${fmt(u.reduce((s,x)=>s+x.amt,0))} ${C()}`:'Rent and installments for this month are paid','expenses']]:[]})(),
     [!shs.length,shs.length?`${shs.length} shift(s) closed with cash missing`:'No cash shortages at shift close','shift-close'],
     [!over.length,over.length?`${over.length} pre-opening item(s) over budget`:'No pre-opening item is over budget','pre-opening'],
     [!noPrice.length,noPrice.length?`${noPrice.length} ingredient(s) need a pack price or size`:'All ingredients have a price','ingredients'],
@@ -422,7 +422,7 @@ function vDash(){
   <div class="kpis">
     ${kpi('Sales',money(sRev),sl.length+' day(s) recorded')}${kpi('Gross profit',money(sGp))}${S.month?kpi('Net profit',`<span class="${plFor(S.month).np<0?'bad':''}">${acc(plFor(S.month).np)}</span>`,'see P&L'):''}${kpi('Fixed',money(fixed))}${kpi('Operating',money(op))}${kpi('Drawer purchases',money(bOut))}
     ${kpi('Waste cost',money(wCost))}
-    ${kpi('Avg. menu cost %',isFinite(avgCp)?pct(avgCp):'—',costed.length+' item(s) costed')}${kpi('Stock value',money(stockVal),low.length+' low')}
+    ${(()=>{if(!list('recurring').length&&!list('installments').length)return '';const c=comParts();return kpi('Rent & installments due',money(c.due-c.paid),'paid '+fmt(c.paid)+' of '+fmt(c.due)+(c.nLate?' · '+c.nLate+' overdue':''))+kpi('Installments left',money(c.owed),c.plans.length+' plan(s)')})()}${kpi('Avg. menu cost %',isFinite(avgCp)?pct(avgCp):'—',costed.length+' item(s) costed')}${kpi('Stock value',money(stockVal),low.length+' low')}
   </div>
   <div class="grid2">
     <div class="card"><h2>Where the money went</h2>${bars(catRows)}</div>
@@ -433,7 +433,10 @@ function vDash(){
 
 function vExp(){
   const ex=byDate(inM(list('expenses')),-1),fixed=sum(ex.filter(e=>e.type==='Fixed'),'amount'),op=sum(ex.filter(e=>e.type!=='Fixed'),'amount'),unpaid=sum(ex.filter(e=>!e.paid),'amount');
-  return top('Expenses',esc(monthLabel())+' · fixed and operating costs',search('Search expenses')+addBtn('expenses','Add expense'))+
+  const v=S.expView||'list',seg=`<div class="chips">${[['list','All expenses'],['monthly','Rent & monthly costs'],['inst','Installments']].map(([k,l])=>`<button class="${v===k?'':'ghost'}" data-act="expview" data-v="${k}">${l}</button>`).join('')}</div>`;
+  if(v==='monthly'){const c=comParts();return top('Expenses',esc(c.ml)+' · rent, monthly bills and salaries',addBtn('recurring','Add monthly cost'))+seg+comMonthlyHTML(c)}
+  if(v==='inst'){const c=comParts();return top('Expenses',esc(c.ml)+' · everything paid in installments',addBtn('installments','Add installment plan'))+seg+comInstHTML(c)}
+  return top('Expenses',esc(monthLabel())+' · fixed and operating costs',search('Search expenses')+addBtn('expenses','Add expense'))+seg+
   `<div class="kpis">${kpi('Total',money(fixed+op))}${kpi('Fixed',money(fixed))}${kpi('Operating',money(op))}${kpi('Unpaid',money(unpaid))}</div>`+budgetCard()+
   table([{h:'Date',f:r=>dt(r.date)},{h:'Type',f:r=>esc(r.type||'Operating')},{h:'Category',f:r=>r.category?esc(r.category):'<span class="pill x">Missing</span>',s:r=>r.category},
     {h:'Description',f:r=>esc(r.desc),s:r=>r.desc+' '+r.notes},{h:'Amount',n:1,f:r=>fmt(r.amount,2)},{h:'Payment',f:r=>r.pay?esc(r.pay):'<span class="mut">—</span>',s:r=>r.pay},
@@ -865,25 +868,30 @@ function comDue(m){
   const inst=list('installments').flatMap(p=>instRows(p).filter(x=>x.m===m).map(x=>({...x,kind:'inst',p})));
   return{rec,inst};
 }
-function vCommit(){
+function comParts(){
   const m=S.month||ym(new Date()),ml=S.month?monthLabel():mLab(m)+' (this month)',{rec,inst}=comDue(m),st=activeStaff(),sal=sum(st,'salary'),posted=S.data.expenses['payroll-'+m];
   const due=rec.reduce((s,x)=>s+x.amt,0)+inst.reduce((s,x)=>s+x.amt,0),paid=rec.filter(x=>x.exp).reduce((s,x)=>s+x.amt,0)+inst.filter(x=>x.exp).reduce((s,x)=>s+x.amt,0);
   const plans=list('installments').sort((a,b)=>String(a.name).localeCompare(String(b.name)));
   const owed=plans.reduce((s,p)=>s+instRows(p).filter(x=>!x.exp).reduce((a,x)=>a+x.amt,0),0);
-  const btn=(on,act,attrs)=>on?`<button class="ed" data-act="${act}" ${attrs} title="Undo">✓ Paid</button>`:`<button class="ed" style="border-color:var(--ink)" data-act="${act}" ${attrs}>Mark paid</button>`;
-  const late=x=>!x.exp&&x.date<today();
-  return top('Rent &amp; installments',esc(ml)+' · rent, monthly bills, salaries and anything paid in installments',addBtn('installments','Add installment plan')+addBtn('recurring','Add monthly cost'))+
-  `<div class="kpis">${kpi('Due this month',money(due+sal),'incl. salaries '+fmt(sal))}${kpi('Paid',money(paid+(posted&&posted.paid?+posted.amount||0:0)))}${kpi('Still to pay',money(due-paid),rec.concat(inst).filter(late).length?rec.concat(inst).filter(late).length+' overdue':'')}${kpi('Installments left',money(owed),plans.length+' plan(s)')}</div>`+
-  `<h2>Monthly costs · ${esc(ml)}</h2>`+
-  (rec.length?`<div class="tw scroll"><table><thead><tr><th>Cost</th><th>Category</th><th>Due</th><th class="n">Amount</th><th>Status</th><th></th></tr></thead><tbody>${rec.map(x=>`<tr><td><b>${esc(x.r.name)}</b>${x.r.notes?`<br><small class="mut">${esc(x.r.notes)}</small>`:''}</td><td>${esc(x.r.category||'')}</td><td>${esc(x.date)} ${late(x)?'<span class="pill x">Overdue</span>':''}</td><td class="n">${fmt(x.amt,2)}</td><td>${btn(x.exp,'recpay',`data-id="${esc(x.r.id)}" data-m="${m}"`)}</td><td class="n"><button class="ed" data-act="edit" data-col="recurring" data-id="${esc(x.r.id)}">Edit</button></td></tr>`).join('')}</tbody></table></div>`:'<div class="tw"><p class="empty">Add your rent and other fixed monthly costs (internet, electricity contract, security…).</p></div>')+
-  `<h2 style="margin-top:26px">Salaries · ${esc(ml)}</h2><div class="card" style="display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center"><span><b style="font-size:22px">${fmt(sal)}</b> ${esc(C())}</span><span class="mut">${st.length} employee(s)</span><span>${posted?`<span class="pill k">Posted to Expenses: ${fmt(posted.amount)}</span>`:'<span class="pill">Not posted yet</span>'}</span><button class="ghost" data-act="go" data-tab="staff" style="margin-inline-start:auto">Open Staff &amp; payroll</button></div>`+
-  `<h2 style="margin-top:26px">Installments</h2>`+
+  const late=x=>!x.exp&&x.date<today(),nLate=rec.concat(inst).filter(late).length;
+  return{m,ml,rec,inst,st,sal,posted,due,paid,plans,owed,late,nLate};
+}
+const payBtn=(on,act,attrs)=>on?`<button class="ed" data-act="${act}" ${attrs} title="Undo">✓ Paid</button>`:`<button class="ed" style="border-color:var(--ink)" data-act="${act}" ${attrs}>Mark paid</button>`;
+const comNote='<p class="sample">Marking a cost or an installment as paid adds it to All expenses (as a Fixed cost) with its due date; tapping ✓ Paid again removes it.</p>';
+function comMonthlyHTML(c){
+  const {m,ml,rec,st,sal,posted,late}=c;
+  return `<div class="kpis">${kpi('Monthly costs',money(rec.reduce((s,x)=>s+x.amt,0)),rec.length+' item(s)')}${kpi('Paid',money(rec.filter(x=>x.exp).reduce((s,x)=>s+x.amt,0)))}${kpi('Still to pay',money(rec.filter(x=>!x.exp).reduce((s,x)=>s+x.amt,0)),rec.filter(late).length?rec.filter(late).length+' overdue':'')}${kpi('Salaries',money(sal),st.length+' employee(s)')}</div>`+
+  (rec.length?`<div class="tw scroll"><table><thead><tr><th>Cost</th><th>Category</th><th>Due</th><th class="n">Amount</th><th>Status</th><th></th></tr></thead><tbody>${rec.map(x=>`<tr><td><b>${esc(x.r.name)}</b>${x.r.notes?`<br><small class="mut">${esc(x.r.notes)}</small>`:''}</td><td>${esc(x.r.category||'')}</td><td>${esc(x.date)} ${late(x)?'<span class="pill x">Overdue</span>':''}</td><td class="n">${fmt(x.amt,2)}</td><td>${payBtn(x.exp,'recpay',`data-id="${esc(x.r.id)}" data-m="${m}"`)}</td><td class="n"><button class="ed" data-act="edit" data-col="recurring" data-id="${esc(x.r.id)}">Edit</button></td></tr>`).join('')}</tbody></table></div>`:'<div class="tw"><p class="empty">Add your rent and other fixed monthly costs (internet, electricity contract, security…).</p></div>')+
+  `<h2 style="margin-top:26px">Salaries · ${esc(ml)}</h2><div class="card" style="display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center"><span><b style="font-size:22px">${fmt(sal)}</b> ${esc(C())}</span><span class="mut">${st.length} employee(s)</span><span>${posted?`<span class="pill k">Posted to expenses: ${fmt(posted.amount)}</span>`:'<span class="pill">Not posted yet</span>'}</span><button class="ghost" data-act="go" data-tab="staff" style="margin-inline-start:auto">Open Staff &amp; payroll</button></div>`+comNote;
+}
+function comInstHTML(c){
+  const {m,plans,owed,inst,late}=c;
+  return `<div class="kpis">${kpi('Due this month',money(inst.reduce((s,x)=>s+x.amt,0)))}${kpi('Paid this month',money(inst.filter(x=>x.exp).reduce((s,x)=>s+x.amt,0)))}${kpi('Installments left',money(owed))}${kpi('Plans',plans.length)}</div>`+
   (plans.length?plans.map(p=>{const rows=instRows(p),pd=rows.filter(x=>x.exp).reduce((s,x)=>s+x.amt,0),tot=rows.reduce((s,x)=>s+x.amt,0),nx=rows.find(x=>!x.exp);
     return `<div class="card" style="margin-bottom:14px"><div class="top" style="margin-bottom:8px"><div><h2 style="margin:0">${esc(p.name)}</h2><p class="mut" style="font-size:14px">${esc([p.supplier,p.category].filter(Boolean).join(' · '))}${p.notes?' · '+esc(p.notes):''}</p></div><button class="ed" data-act="edit" data-col="installments" data-id="${esc(p.id)}">Edit plan</button></div>
     <div class="kpis" style="margin-bottom:8px">${kpi('Total',money(tot))}${kpi('Paid',money(pd))}${kpi('Remaining',money(tot-pd))}${kpi('Next due',nx?esc(nx.date):'All paid',nx?fmt(nx.amt)+' '+esc(C()):'')}</div>
     <div class="prog"><div style="width:${tot?(pd/tot*100).toFixed(1):0}%"></div></div>
-    <details${nx&&nx.m<=m?' open':''}><summary class="mut" style="cursor:pointer;margin:8px 0">Payment schedule (${rows.length})</summary><div class="tw scroll"><table><tbody>${rows.map(x=>`<tr><td>${esc(x.label)}</td><td>${esc(x.date)} ${late(x)?'<span class="pill x">Overdue</span>':''}</td><td class="n">${fmt(x.amt,2)}</td><td class="n">${btn(x.exp,'instpay',`data-id="${esc(p.id)}" data-k="${x.k}"`)}</td></tr>`).join('')}</tbody></table></div></details></div>`}).join(''):'<div class="tw"><p class="empty">Bought something in installments (a machine, furniture, a car)? Add the plan and track every payment.</p></div>')+
-  '<p class="sample">Marking a cost or an installment as paid adds it to Expenses (as a Fixed cost) with its due date; tapping ✓ Paid again removes it.</p>';
+    <details${nx&&nx.m<=m?' open':''}><summary class="mut" style="cursor:pointer;margin:8px 0">Payment schedule (${rows.length})</summary><div class="tw scroll"><table><tbody>${rows.map(x=>`<tr><td>${esc(x.label)}</td><td>${esc(x.date)} ${late(x)?'<span class="pill x">Overdue</span>':''}</td><td class="n">${fmt(x.amt,2)}</td><td class="n">${payBtn(x.exp,'instpay',`data-id="${esc(p.id)}" data-k="${x.k}"`)}</td></tr>`).join('')}</tbody></table></div></details></div>`}).join(''):'<div class="tw"><p class="empty">Bought something in installments (a machine, furniture, a car)? Add the plan and track every payment.</p></div>')+comNote;
 }
 function comPay(a,b){
   if(a==='recpay'){const r=S.data.recurring[b.dataset.id],m=b.dataset.m;if(!r)return;const id='rec-'+r.id+'-'+m;
@@ -994,7 +1002,7 @@ function pyAct(a){
   pyCalc();toast('Salaries posted to Expenses');
 }
 
-const VIEWS={dashboard:['Dashboard',vDash],report:['Month report',vReport],'p-and-l':['P&L',vPL],'daily-sales':['Daily sales',vSales],'shift-close':['Shift close',vShifts],'pre-opening':['Pre-opening',vSetup],expenses:['Expenses',vExp],staff:['Staff & payroll',vStaff],commitments:['Rent & installments',vCommit],ingredients:['Ingredients & stock',vIng],'stock-count':['Stock count',vCount],'purchase-order':['Purchase order',vPO],menu:['Menu costing',vMenu],pricing:['Price builder',vPrice],'cost-card':['Cost card',vCard],'break-even':['Break-even',vBE],waste:['Waste',vWaste],prefs:['Settings',vSet]};
+const VIEWS={dashboard:['Dashboard',vDash],report:['Month report',vReport],'p-and-l':['P&L',vPL],'daily-sales':['Daily sales',vSales],'shift-close':['Shift close',vShifts],'pre-opening':['Pre-opening',vSetup],expenses:['Expenses',vExp],staff:['Staff & payroll',vStaff],ingredients:['Ingredients & stock',vIng],'stock-count':['Stock count',vCount],'purchase-order':['Purchase order',vPO],menu:['Menu costing',vMenu],pricing:['Price builder',vPrice],'cost-card':['Cost card',vCard],'break-even':['Break-even',vBE],waste:['Waste',vWaste],prefs:['Settings',vSet]};
 
 function render(){
   $('#tabs').innerHTML=Object.entries(VIEWS).map(([k,[t]])=>`<button data-tab="${k}" aria-current="${k===S.tab}">${esc(t)}</button>`).join('');
@@ -1032,6 +1040,7 @@ $('#view').addEventListener('click',e=>{
   else if(a==='addday'){const d=b.dataset.d,c=b.dataset.col,pre={date:d};if(c==='shifts'){const sv=S.data.sales[d];pre.cashSales=sv&&sv.cash!==''?sv.cash:'';pre.paidOut=sum(list('barista').filter(x=>x.date===d),'out')||''}openForm(c,null,pre)}
   else if(a==='month'){S.month=b.dataset.m;syncMon();S.built='';render()}
   else if(a==='recpay'||a==='instpay'){comPay(a,b)}
+  else if(a==='expview'){S.expView=b.dataset.v;render()}
   else if(a==='pbopen'){pbLoad(b.dataset.id||'');go('pricing')}
   else if(a==='logout'){logout('Signed out')}
   else if(a==='copypl'){navigator.clipboard.writeText(plText()).then(()=>toast('P&L copied'),()=>toast('Copy was blocked'))}
