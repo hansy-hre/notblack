@@ -215,7 +215,7 @@ const inM=a=>S.month?a.filter(x=>String(x.date||'').startsWith(S.month)):a;
 const byDate=(a,dir=1)=>a.slice().sort((x,y)=>dir*String(x.date||'').localeCompare(String(y.date||''))||dir*((x.updated||0)-(y.updated||0)));
 const monthLabel=()=>{if(!S.month)return 'All months';const [y,m]=S.month.split('-');return new Date(+y,+m-1,1).toLocaleString('en-US',{month:'long',year:'numeric'})};
 
-const DEF={vat:14,margin:70,currency:'EGP',workDays:30,directCats:'Raw Materials, Packaging & Disposables, Coffee, Milk & dairy, Syrups & sauces, Tea, Soft drinks, Cups & packaging',expCats:'Rent, Salaries, Utilities, Internet & phone, Marketing, Maintenance, Supplies, Transport, Government fees, Other',baristaCats:'Coffee, Milk & dairy, Syrups & sauces, Tea, Soft drinks, Cups & packaging, Cleaning, Other',setupCats:'Equipment, Renovation, Furniture, Licenses & permits, Branding & signage, Initial stock, Deposits, Hiring & training, Other',ingCats:'Coffee, Dairy, Syrups & sauces, Tea, Bakery, Food, Packaging, Cleaning, Other',menuCats:'Hot coffee, Iced coffee, Tea, Other drinks, Bakery, Food'};
+const DEF={vat:14,margin:70,currency:'EGP',workDays:30,openDate:'',directCats:'Raw Materials, Packaging & Disposables, Coffee, Milk & dairy, Syrups & sauces, Tea, Soft drinks, Cups & packaging',expCats:'Rent, Salaries, Utilities, Internet & phone, Marketing, Maintenance, Supplies, Transport, Government fees, Other',baristaCats:'Coffee, Milk & dairy, Syrups & sauces, Tea, Soft drinks, Cups & packaging, Cleaning, Other',setupCats:'Equipment, Renovation, Furniture, Licenses & permits, Branding & signage, Initial stock, Deposits, Hiring & training, Other',ingCats:'Coffee, Dairy, Syrups & sauces, Tea, Bakery, Food, Packaging, Cleaning, Other',menuCats:'Hot coffee, Iced coffee, Tea, Other drinks, Bakery, Food'};
 const set=()=>({...DEF,...(S.data.settings.main||{})});
 const cats=k=>String(set()[k]||'').split(',').map(s=>s.trim()).filter(Boolean);
 const C=()=>set().currency||'EGP';
@@ -360,6 +360,10 @@ function fieldHtml(f,v){
   if(f.type==='check')return `<label class="c">${inp}<span>${esc(f.l)}</span></label>`;
   return `<label class="${f.type==='area'||f.w?'wide':''}"><span>${esc(f.l)}</span>${inp}</label>`;
 }
+const openD=()=>{const o=set().openDate;if(o)return o;return list('sales').map(x=>x.date).filter(Boolean).sort()[0]||''};
+const preOpen=d=>{const o=openD();return !o||String(d||today())<o};
+function exp2setup(v){const sc=cats('setupCats'),c=/raw|material|stock|supplies/i.test(v.category||'')?'Initial stock':sc.includes(v.category)?v.category:(/market/i.test(v.category||'')?'Marketing':(v.category||'Other'));
+  return{item:v.desc||v.category||'Expense',category:c,status:v.paid===false?'Planned':'Paid',budget:+v.amount||0,actual:v.paid===false?'':(+v.amount||0),supplier:'',date:v.date||today(),notes:[v.notes,v.pay?'Paid by '+v.pay:''].filter(Boolean).join(' · ')}}
 function openForm(col,id,pre){if(ROLE==='view'){toast('View only');return}
   const sp=SPEC[col],o=id?S.data[col][id]||{}:{},fs=sp.f();
   $('#dlgT').textContent=(id?'Edit ':'Add ')+sp.t;
@@ -378,6 +382,7 @@ $('#dlgForm').addEventListener('submit',e=>{
   if(sp.x)Object.assign(v,sp.x.get());
   const dm=String(v.date||'').slice(0,7);if(isClosed(dm)&&!cur.okClosed&&!confirm(mLab(dm)+' is closed. Save this change to a closed month anyway?'))return;cur.okClosed=true;
   const id=cur.id||uid();
+  if(cur.col==='expenses'&&!cur.id&&preOpen(v.date)){put('setup',id,{created:Date.now(),...exp2setup(v)});dlg.close();toast('Saved in Pre-opening — the shop isn’t open yet');return}
   put(cur.col,id,{...(cur.id?S.data[cur.col][cur.id]:{created:Date.now()}),...v});
   dlg.close();toast('Saved');
 });
@@ -503,7 +508,7 @@ function vExp(){
   const ex=byDate(inM(list('expenses')),-1),fixed=sum(ex.filter(e=>e.type==='Fixed'),'amount'),op=sum(ex.filter(e=>e.type!=='Fixed'),'amount'),unpaid=sum(ex.filter(e=>!e.paid),'amount');
   const v=S.expView||'list',seg=`<div class="chips">${[['list','All expenses'],['fixed','Fixed costs']].map(([k,l])=>`<button class="${v===k?'':'ghost'}" data-act="expview" data-v="${k}">${l}</button>`).join('')}</div>`;
 
-  return top('Expenses',esc(monthLabel())+' · fixed and operating costs',search('Search expenses')+'<button class="ghost" data-act="import" data-col="expenses">Import</button>'+addBtn('expenses','Add expense'))+seg+
+  return top('Expenses',esc(monthLabel())+' · fixed and operating costs'+(preOpen(today())?` <span class="pill">Not open yet — new expenses go to <button type="button" class="lnk" data-act="go" data-tab="pre-opening">Pre-opening</button></span>`:''),search('Search expenses')+'<button class="ghost" data-act="import" data-col="expenses">Import</button>'+addBtn('expenses','Add expense'))+seg+
   `<div class="kpis">${kpi('Total',money(fixed+op))}${kpi('Fixed',money(fixed))}${kpi('Operating',money(op))}${kpi('Unpaid',money(unpaid))}</div>`+budgetCard()+
   table([{h:'Date',f:r=>dt(r.date)},{h:'Type',f:r=>esc(r.type||'Operating')},{h:'Category',f:r=>r.category?esc(r.category):'<span class="pill x">Missing</span>',s:r=>r.category},
     {h:'Description',f:r=>esc(r.desc),s:r=>r.desc+' '+r.notes},{h:'Amount',n:1,f:r=>fmt(r.amount,2)},{h:'Payment',f:r=>r.pay?esc(r.pay):'<span class="mut">—</span>',s:r=>r.pay},
@@ -620,9 +625,9 @@ function vWaste(){
 
 function vSet(){
   const s=set();
-  const f=(k,l,t)=>`<label class="${t==='area'?'wide':''}">${esc(l)}${t==='area'?`<textarea id="s_${k}" rows="2">${esc(s[k])}</textarea>`:`<input id="s_${k}" ${t==='number'?'type="number" step="any" inputmode="decimal"':''} value="${esc(s[k])}">`}</label>`;
+  const f=(k,l,t)=>`<label class="${t==='area'?'wide':''}">${esc(l)}${t==='area'?`<textarea id="s_${k}" rows="2">${esc(s[k])}</textarea>`:`<input id="s_${k}" ${t==='number'?'type="number" step="any" inputmode="decimal"':t==='date'?'type="date"':''} value="${esc(s[k])}">`}</label>`;
   return top('Settings','Numbers and lists used across the app')+
-  `<div class="card"><div class="set">${f('vat','VAT %','number')}${f('margin','Default target margin %','number')}${f('currency','Currency')}${f('workDays','Working days per month (payroll)','number')}
+  `<div class="card"><div class="set">${f('vat','VAT %','number')}${f('margin','Default target margin %','number')}${f('currency','Currency')}${f('workDays','Working days per month (payroll)','number')}${f('openDate','Opening date (expenses before it go to Pre-opening)','date')}
   ${f('expCats','Expense categories (comma separated)','area')}${f('setupCats','Pre-opening categories','area')}${f('baristaCats','Drawer purchase categories','area')}${f('ingCats','Ingredient categories','area')}${f('menuCats','Menu categories','area')}${f('directCats','Stock-purchase categories — go into stock, not into the P&L','area')}</div>
   <h2 style="margin-top:22px">Monthly budget per expense category</h2><div class="set">${cats('expCats').map(c=>`<label>${esc(c)}<input type="number" step="any" inputmode="decimal" data-bud="${esc(c)}" value="${esc(budgets()[c]??'')}" placeholder="No budget"></label>`).join('')}</div>
   <div class="tools" style="margin-top:16px"><button data-act="saveset">Save settings</button><button class="ghost" data-act="copy">Copy backup (JSON)</button></div>
@@ -1079,7 +1084,8 @@ function openImport(col){
   d.addEventListener('click',async e=>{
     if(e.target.closest('[data-x]'))d.close();
     else if(e.target.closest('[data-tpl]')){const csv=[sp.cols,sp.ex].map(r=>r.map(v=>/[",]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v).join(',')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'}));a.download='notblack-'+col+'-template.csv';document.body.append(a);a.click();a.remove()}
-    else if(e.target.closest('[data-go]')&&plan){putMany(col,plan.add.map(o=>[uid(),{...o,created:Date.now()}]).concat(plan.upd.map(o=>[o.id,o])));toast(`Imported: ${plan.add.length} added, ${plan.upd.length} updated`);d.close()}
+    else if(e.target.closest('[data-go]')&&plan){let add=plan.add,pre=[];if(col==='expenses'){pre=add.filter(o=>preOpen(o.date));add=add.filter(o=>!preOpen(o.date))}
+      if(pre.length)putMany('setup',pre.map(o=>[uid(),{created:Date.now(),...exp2setup(o)}]));if(add.length||plan.upd.length)putMany(col,add.map(o=>[uid(),{...o,created:Date.now()}]).concat(plan.upd.map(o=>[o.id,o])));toast(`Imported: ${add.length} added${pre.length?', '+pre.length+' to Pre-opening':''}${plan.upd.length?', '+plan.upd.length+' updated':''}`);d.close()}
   });
   q('[data-f]').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;q('[data-out]').innerHTML='<p class="mut">Reading…</p>';
     try{const rows=await readSheetFile(f);plan=planImport(col,rows);
