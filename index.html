@@ -74,6 +74,8 @@ body.ro [data-oha],body.ro [data-ohrm]{display:none!important}
 .pbgh+.pbi{border-top:0}
 .seg2{display:flex;gap:6px}.seg2 button{flex:1;min-height:44px}.wpick{margin-top:6px;max-height:300px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:0 8px}.wsel{display:flex;justify-content:space-between;align-items:center;gap:10px;border:1px solid var(--ink);border-radius:10px;padding:10px 12px;background:var(--soft)}.wsel small{display:block;color:var(--mut);font-size:12px}.wsel b{font-size:17px}
 .wr button{min-height:38px}.wact{display:flex;gap:6px;justify-content:flex-end}
+.ppl{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1.3fr) auto;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}.pplh{font-size:12px;color:var(--mut);font-weight:600}.pplc{display:flex;gap:4px}.pplc .ed{min-width:36px}.pplb{display:flex;gap:6px;justify-content:flex-end;align-items:center}.pplnew{border:1px dashed var(--line);border-radius:10px;padding:8px}
+@media(max-width:700px){.ppl{grid-template-columns:1fr 1fr}.pplh{display:none}}
 .login{max-width:420px;margin:40px auto}.login form{display:flex;gap:10px;margin-top:14px}.login input{flex:1;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:10px 12px;font-size:18px;color:var(--ink);letter-spacing:.1em}
 .alltime{display:flex;flex-wrap:wrap;gap:8px 28px;align-items:baseline;margin-bottom:16px}
 .alltime b{font-size:clamp(30px,5vw,44px);letter-spacing:-.02em;line-height:1}
@@ -318,13 +320,14 @@ const wQty=w=>w.menu?fmt(w.qty)+' ×':fmt(w.qty,1)+' '+baseU(ing(w.ing));
 
 /* ---------- form specs ---------- */
 const PAY=['','Cash','Card','Bank transfer','InstaPay','Wallet'];
+const lastExp=()=>list('expenses').map(e=>({t:e.created||0,category:e.category,pay:e.pay})).concat(list('setup').filter(x=>x.expCategory||x.pay).map(x=>({t:x.created||0,category:x.expCategory,pay:x.pay}))).sort((a,b)=>b.t-a.t)[0]||{};
 const ingOptsR=()=>{const o=ingOpts();o.splice(1,0,[FIXID,'★ Fixed cost per unit (rent, salaries, bills…)']);return o};
 const ingOpts=()=>[['','Choose ingredient…'],...list('ingredients').sort((a,b)=>String(a.name).localeCompare(String(b.name))).map(i=>[i.id,i.name+(baseU(i)?' ('+baseU(i)+')':'')])];
 const SPEC={
   expenses:{t:'expense',req:['date','amount'],f:()=>[
     {k:'date',l:'Date',type:'date',def:today()},{k:'type',l:'Type',type:'select',o:['Operating','Fixed']},
-    {k:'category',l:'Category',type:'select',o:['',...cats('expCats')]},{k:'amount',l:'Amount ('+C()+')',type:'number'},
-    {k:'desc',l:'Description',w:1},{k:'pay',l:'Payment method',type:'select',o:PAY},{k:'paid',l:'Paid',type:'check',def:true},
+    {k:'category',l:'Category',type:'select',o:['',...cats('expCats')],def:lastExp().category||''},{k:'amount',l:'Amount ('+C()+')',type:'number'},
+    {k:'desc',l:'Description',w:1},{k:'pay',l:'Payment method',type:'select',o:PAY,def:lastExp().pay||''},{k:'paid',l:'Paid',type:'check',def:true},
     {k:'receipt',l:'Receipt kept',type:'check'},{k:'notes',l:'Notes',type:'area'}]},
   setup:{t:'pre-opening item',req:['item'],f:()=>[
     {k:'item',l:'Item',w:1},{k:'category',l:'Category',type:'select',o:['',...cats('setupCats')]},
@@ -370,7 +373,7 @@ function fieldHtml(f,v){
 const openD=()=>{const o=set().openDate;if(o)return o;return list('sales').map(x=>x.date).filter(Boolean).sort()[0]||''};
 const preOpen=d=>{const o=openD();return !o||String(d||today())<o};
 function exp2setup(v){const sc=cats('setupCats'),c=/raw|material|stock|supplies/i.test(v.category||'')?'Initial stock':sc.includes(v.category)?v.category:(/market/i.test(v.category||'')?'Marketing':(v.category||'Other'));
-  return{item:v.desc||v.category||'Expense',category:c,status:v.paid===false?'Planned':'Paid',budget:+v.amount||0,actual:v.paid===false?'':(+v.amount||0),supplier:'',date:v.date||today(),notes:[v.notes,v.pay?'Paid by '+v.pay:''].filter(Boolean).join(' · ')}}
+  return{item:v.desc||v.category||'Expense',category:c,status:v.paid===false?'Planned':'Paid',budget:+v.amount||0,actual:v.paid===false?'':(+v.amount||0),supplier:'',date:v.date||today(),pay:v.pay||'',expCategory:v.category||'',notes:[v.notes,v.pay?'Paid by '+v.pay:''].filter(Boolean).join(' · ')}}
 function openForm(col,id,pre){if(ROLE==='view'){toast('View only');return}
   const sp=SPEC[col],o=id?S.data[col][id]||{}:{},fs=sp.f();
   $('#dlgT').textContent=(id?'Edit ':'Add ')+sp.t;
@@ -512,14 +515,17 @@ function vDash(){
 }
 
 function vExp(){
-  const ex=byDate(inM(list('expenses')),-1),fixed=sum(ex.filter(e=>e.type==='Fixed'),'amount'),op=sum(ex.filter(e=>e.type!=='Fixed'),'amount'),unpaid=sum(ex.filter(e=>!e.paid),'amount');
+  const all=byDate(inM(list('expenses')),-1),bc={};all.forEach(e=>{const k=e.category||'Uncategorized';bc[k]=(bc[k]||0)+(+e.amount||0)});
+  if(S.expCat&&!bc[S.expCat])S.expCat='';const ex=S.expCat?all.filter(e=>(e.category||'Uncategorized')===S.expCat):all;
+  const fixed=sum(ex.filter(e=>e.type==='Fixed'),'amount'),op=sum(ex.filter(e=>e.type!=='Fixed'),'amount'),unpaid=sum(ex.filter(e=>!e.paid),'amount');
+  const cchips=Object.keys(bc).length>1?`<div class="chips"><button class="${S.expCat?'ghost':''}" data-act="expcat" data-c="">All · ${fmt(sum(all,'amount'))}</button>${Object.entries(bc).sort((a,b)=>b[1]-a[1]).map(([k,t])=>`<button class="${S.expCat===k?'':'ghost'}" data-act="expcat" data-c="${esc(k)}">${esc(k)} · ${fmt(t)}</button>`).join('')}</div>`:'';
   const v=S.expView||'list',seg=`<div class="chips">${[['list','All expenses'],['fixed','Fixed costs']].map(([k,l])=>`<button class="${v===k?'':'ghost'}" data-act="expview" data-v="${k}">${l}</button>`).join('')}</div>`;
 
   return top('Expenses',esc(monthLabel())+' · fixed and operating costs'+(preOpen(today())?` <span class="pill">Not open yet — new expenses go to <button type="button" class="lnk" data-act="go" data-tab="pre-opening">Pre-opening</button></span>`:''),search('Search expenses')+'<button class="ghost" data-act="import" data-col="expenses">Import</button>'+addBtn('expenses','Add expense'))+seg+
-  `<div class="kpis">${kpi('Total',money(fixed+op))}${kpi('Fixed',money(fixed))}${kpi('Operating',money(op))}${kpi('Unpaid',money(unpaid))}</div>`+budgetCard()+
+  `<div class="kpis">${kpi(S.expCat?esc(S.expCat):'Total',money(fixed+op))}${kpi('Fixed',money(fixed))}${kpi('Operating',money(op))}${kpi('Unpaid',money(unpaid))}</div>`+budgetCard()+cchips+
   table([{h:'Date',f:r=>dt(r.date)},{h:'Type',f:r=>esc(r.type||'Operating')},{h:'Category',f:r=>r.category?esc(r.category):'<span class="pill x">Missing</span>',s:r=>r.category},
     {h:'Description',f:r=>esc(r.desc),s:r=>r.desc+' '+r.notes},{h:'Amount',n:1,f:r=>fmt(r.amount,2)},{h:'Payment',f:r=>r.pay?esc(r.pay):'<span class="mut">—</span>',s:r=>r.pay},
-    {h:'Status',f:r=>r.paid?'<span class="pill k">Paid</span>':'<span class="pill x">Unpaid</span>'},{h:'Receipt',f:r=>r.receipt?'✓':'<span class="mut">—</span>'}],ex,'expenses','No expenses for this month yet.');
+    {h:'Status',f:r=>r.paid?'<span class="pill k">Paid</span>':'<span class="pill x">Unpaid</span>'},{h:'Receipt',f:r=>r.receipt?'✓':'<span class="mut">—</span>'},{h:'',f:r=>`<button class="ed" data-act="expcopy" data-id="${esc(r.id)}" title="Add the same expense again">Copy</button>`}],ex,'expenses',S.expCat?'Nothing in this category this month.':'No expenses for this month yet.');
 }
 
 function vSetup(){
@@ -681,7 +687,30 @@ function vSet(){
   ${f('expCats','Expense categories (comma separated)','area')}${f('setupCats','Pre-opening categories','area')}${f('baristaCats','Drawer purchase categories','area')}${f('ingCats','Ingredient categories','area')}${f('menuCats','Menu categories','area')}${f('directCats','Stock-purchase categories — go into stock, not into the P&L','area')}</div>
   <h2 style="margin-top:22px">Monthly budget per expense category</h2><div class="set">${cats('expCats').map(c=>`<label>${esc(c)}<input type="number" step="any" inputmode="decimal" data-bud="${esc(c)}" value="${esc(budgets()[c]??'')}" placeholder="No budget"></label>`).join('')}</div>
   <div class="tools" style="margin-top:16px"><button data-act="saveset">Save settings</button><button class="ghost" data-act="copy">Copy backup (JSON)</button></div>
-  <p class="sample">Signed in as ${esc(USER)}. Everything is saved in the “NOT BLACK App Data” Google Sheet. To give someone access, add a row in its “access” tab: name, code, and role — <b>edit</b> (can add and change) or <b>view</b> (can only look). Delete the row to remove them.</p><div class="tools"><button class="ghost" data-act="logout">Sign out</button></div></div>`;
+  <p class="sample">Signed in as ${esc(USER)} (${esc(ROLE)}). Everything is saved in the “NOT BLACK App Data” Google Sheet.${ROLE==='admin'?'':' Ask an admin to add people or change access.'}</p><div class="tools"><button class="ghost" data-act="logout">Sign out</button></div></div>`+
+  (ROLE==='admin'?`<div class="card pb" style="margin-top:16px"><h2>People &amp; access</h2><p class="mut" style="font-size:13px;margin:0 0 10px">Give each person their own code. They open the link, type the code, and see only what their access allows.</p><div id="ppl"></div></div>`:'');
+}
+const RL=[['view','View only — can look'],['edit','Edit — can add and change'],['admin','Admin — can also manage people']];
+let PPL=null,PPLerr='',pplArm='';
+function genCode(){const a=new Uint32Array(1);crypto.getRandomValues(a);let c;do{c=String(100000+a[0]%900000);a[0]=a[0]*7+13}while(PPL&&PPL.some(u=>u.code===c));return c}
+async function pplLoad(){PPL=null;PPLerr='';pplDraw();try{const j=await apiPost({action:'users'});if(j.ok)PPL=j.users;else PPLerr=j.error==='admin_only'?'Only an admin can manage people.':(j.error||'Could not load')}catch(e){PPLerr='Could not connect — check the internet and try again.'}pplDraw()}
+function pplDraw(){
+  const e=$('#ppl');if(!e)return;
+  if(PPLerr){e.innerHTML=`<p class="bad">${esc(PPLerr)}</p><button type="button" class="ghost" data-pp="reload">Try again</button>`;return}
+  if(!PPL){e.innerHTML='<p class="mut">Loading…</p>';return}
+  const row=(u,isNew)=>`<div class="ppl${isNew?' pplnew':''}" data-row="${isNew?'':u.row}" data-was="${isNew?'':esc(u.code)}"><input data-pf="name" value="${esc(u.name||'')}" placeholder="Name" aria-label="Name"><span class="pplc"><input data-pf="code" value="${esc(u.code||'')}" inputmode="numeric" aria-label="Code"><button type="button" class="ed" data-pp="gen" title="New random code">↻</button></span><select data-pf="role" aria-label="Access">${opt(RL,u.role||'view')}</select><span class="pplb">${isNew?'<button type="button" data-pp="save">Add</button>':`<button type="button" class="ed" data-pp="save">Save</button>${u.code===CODE?'<span class="pill">You</span>':`<button type="button" class="ed" data-pp="del" style="color:var(--bad);border-color:var(--bad)">${pplArm===String(u.row)?'Tap again':'Remove'}</button>`}`}</span></div>`;
+  e.innerHTML=`<div class="ppl pplh"><span>Name</span><span>Code</span><span>Access</span><span></span></div>`+PPL.map(u=>row(u,false)).join('')+`<h3 style="margin:18px 0 6px;font-size:15px">Add someone</h3>`+row({code:genCode(),role:'view'},true)+
+  `<p class="sample">Codes are 4–20 letters or numbers and must be different for each person. Changing someone’s code or removing them signs them out on their next refresh.</p>`;
+}
+async function pplAct(a,b){
+  if(a==='reload'){pplLoad();return}
+  const r=b.closest('.ppl');if(!r)return;const g=k=>r.querySelector(`[data-pf="${k}"]`);
+  if(a==='gen'){g('code').value=genCode();return}
+  if(a==='del'&&pplArm!==r.dataset.row){pplArm=r.dataset.row;pplDraw();return}
+  b.disabled=true;
+  try{const j=await apiPost(a==='del'?{action:'deluser',row:r.dataset.row,was:r.dataset.was}:{action:'saveuser',row:r.dataset.row,was:r.dataset.was,name:g('name').value,ucode:g('code').value,role:g('role').value});
+    pplArm='';if(j.ok){PPL=j.users;pplDraw();toast(a==='del'?'Removed':r.dataset.row?'Saved':'Added — give them the code')}else{b.disabled=false;toast(j.error||'Could not save')}}
+  catch(x){b.disabled=false;toast('Could not connect')}
 }
 
 /* ---------- month report ---------- */
@@ -905,7 +934,7 @@ function sdDraw(){
   go.map(([k,ms])=>`<div class="sdg"><h2 class="sdh">${esc(k)}</h2>`+ms.map(m=>`<div class="sdr" data-n="${esc(String(m.name).toLowerCase())}"><span><b>${esc(m.name)}</b><small>${m.price?fmt(m.price)+' '+esc(C()):'no price yet'}</small></span>${inp('sq_'+m.id,SD.q[m.id]??'','0',` data-sq="${esc(m.id)}" aria-label="${esc(m.name)} sold"`)}<span class="n" id="sr_${esc(m.id)}"></span></div>`).join('')+'</div>').join('')+
   (ex.length?`<div class="sdg"><h2 class="sdh">Extras &amp; milk swaps</h2><div class="exg">${ex.map(m=>`<div class="ext" data-n="${esc(String(m.name).toLowerCase())}"><span><b>${esc(xn(m.name))}</b><small>${m.price?'+'+fmt(m.price)+' '+esc(C()):'no price yet'}</small></span><span class="stp"><button type="button" data-sx="${esc(m.id)}" data-d="-1" aria-label="One less ${esc(m.name)}">−</button>${inp('sq_'+m.id,SD.q[m.id]??'','0',` data-sq="${esc(m.id)}" aria-label="${esc(m.name)} sold"`)}<button type="button" data-sx="${esc(m.id)}" data-d="1" aria-label="One more ${esc(m.name)}">+</button></span></div>`).join('')}</div></div>`:'')+
   '<p class="mut" id="sdNone" hidden>No item matches your search.</p>':'<p class="mut">Add menu items first in Price builder.</p>')+
-  `<div class="pbh" style="margin-top:18px"><label>Cash received${inp('sdCash',SD.cash,'0')}</label><label>Card / InstaPay received${inp('sdCard',SD.card,'0')}</label></div><label style="margin-top:12px">Note<input id="sdNote" value="${esc(SD.note)}"></label>
+  `<div class="pbh" style="margin-top:18px"><label>Cash received${inp('sdCash',SD.cash,'0')}</label><label>Card / InstaPay received${inp('sdCard',SD.card,'0')}</label></div><div class="tools" style="margin-top:6px"><button type="button" class="ghost" data-sd="allcash">All cash</button><button type="button" class="ghost" data-sd="allcard">All card</button><button type="button" class="ghost" data-sd="restcard">Rest on card</button></div><label style="margin-top:12px">Note<input id="sdNote" value="${esc(SD.note)}"></label>
   <div class="tools" style="margin-top:14px"><button type="button" data-sd="save">${saved?'Save changes':'Save day'}</button>${saved?'<button type="button" class="ghost" data-sd="del" id="sdDel" style="color:var(--bad);border-color:var(--bad)">Delete day</button>':''}</div>`;
   sdCalc();
 }
@@ -927,6 +956,9 @@ function sdMonthDraw(){
   (days.length?`<div class="grid2"><div class="card"><h2>Best sellers</h2>${bars(Object.entries(it).sort((a,b)=>b[1]-a[1]).slice(0,10))}</div><div>${table([{h:'Day',f:r=>`<button class="ed" data-sdday="${esc(r.date)}">${esc(r.date)}</button>`},{h:'Items',n:1,f:r=>fmt(r.cups)},{h:'Revenue',n:1,f:r=>fmt(r.revenue)},{h:'Profit',n:1,f:r=>fmt(r.gp)},{h:'Cash',n:1,f:r=>fmt(r.cash)},{h:'Card',n:1,f:r=>fmt(r.card)}],days)}</div></div>`:'');
 }
 function sdAct(a){
+  if(a==='allcash'||a==='allcard'||a==='restcard'){const rev=Math.round(menuAll().reduce((s,m)=>s+(+SD.q[m.id]||0)*m.price,0)*100)/100;if(!rev){toast('Type the quantities first');return}
+    if(a==='allcash'){SD.cash=String(rev);SD.card=''}else if(a==='allcard'){SD.card=String(rev);SD.cash=''}else{SD.card=String(Math.max(0,Math.round((rev-(+SD.cash||0))*100)/100))}
+    const c=$('#sdCash'),d=$('#sdCard');if(c)c.value=SD.cash;if(d)d.value=SD.card;sdCalc();return}
   if(a==='prev'||a==='next'){sdLoad(shiftDay(SD.date,a==='prev'?-1:1));sdDraw()}
   else if(a==='save'){
     if(!SD.date){toast('Pick a day');return}
@@ -1083,6 +1115,7 @@ const LIVE={
   'purchase-order':{ed:'#poEd',init(){poDraw()},refresh(){poDraw()}},
   'break-even':{ed:'#beEd',init(){beDraw()},refresh(){beCalc()}},
   staff:{ed:'#pyEd',init(){pyDraw()},refresh(){pyDraw()}},
+  prefs:{ed:'#ppl',init(){pplLoad()},refresh(){}},
   overhead:{ed:'#ohEd',init(){ohDraw()},refresh(){ohCalc()}},
   payback:{ed:'#tgEd',init(){tgDraw()},refresh(){tgCalc()}}
 };
@@ -1330,6 +1363,7 @@ $('#view').addEventListener('click',e=>{
   const tb=e.target.closest('.subnav [data-tab]');if(tb){go(tb.dataset.tab);return}
   const py=e.target.closest('[data-pya]');if(py){pyAct(py.dataset.pya);return}
   const oh=e.target.closest('[data-oha],[data-ohrm]');if(oh){if(oh.dataset.oha)ohAct('add');else ohAct('rm',+oh.dataset.ohrm);return}
+  const pp=e.target.closest('[data-pp]');if(pp){pplAct(pp.dataset.pp,pp);return}
   const wb=e.target.closest('[data-wk],[data-wp],[data-wr],[data-wa],[data-wedit],[data-wdel]');
   if(wb){const d=wb.dataset;
     if(d.wk){if(WS.kind!==d.wk){WS.kind=d.wk;WS.ref='';WS.q='';WS.qty=d.wk==='menu'?'1':''}wDraw()}
@@ -1356,6 +1390,8 @@ $('#view').addEventListener('click',e=>{
   else if(a==='month'){S.month=b.dataset.m;syncMon();S.built='';render()}
   else if(a==='recpay'||a==='instpay'){comPay(a,b)}
   else if(a==='import'){openImport(b.dataset.col)}
+  else if(a==='expcat'){S.expCat=b.dataset.c;render()}
+  else if(a==='expcopy'){const o=S.data.expenses[b.dataset.id];if(o){const{id:_i,created:_c,updated:_u,...rest}=o;openForm('expenses',null,{...rest,date:today()})}}
   else if(a==='expview'){if(b.dataset.v==='fixed'){S.expView='list';go('overhead')}else{S.expView=b.dataset.v;render()}}
   else if(a==='pbopen'){pbLoad(b.dataset.id||'');go('pricing')}
   else if(a==='logout'){logout('Signed out')}
