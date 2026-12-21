@@ -70,6 +70,8 @@ body.ro [data-oha],body.ro [data-ohrm]{display:none!important}
 .sdqw{position:sticky;top:0;z-index:2;background:var(--panel);padding:6px 0 4px}.sdh{margin:16px 0 2px;font-size:15px;color:var(--mut)}.sdr.on b{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px}
 .exg{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(210px,100%),1fr));gap:8px;margin-top:8px}.ext{display:flex;justify-content:space-between;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:14px}.ext.on{border-color:var(--ink);background:var(--soft)}.ext small{display:block;color:var(--mut);font-size:12px}
 .stp{display:flex;align-items:center;gap:4px;flex:none}.pb .stp input{width:48px;min-width:48px;text-align:center;padding:6px 2px;min-height:36px}.stp button{flex:none;min-height:36px;width:34px;min-width:34px;padding:0;background:transparent;color:var(--ink);border-color:var(--line)}
+.pbgh,.mih{font-size:12px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.04em;padding:12px 4px 4px}.mih{padding:12px 16px 6px;border-top:1px solid var(--line);background:var(--soft)}.mih:first-child{border-top:0}
+.pbgh+.pbi{border-top:0}
 .login{max-width:420px;margin:40px auto}.login form{display:flex;gap:10px;margin-top:14px}.login input{flex:1;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:10px 12px;font-size:18px;color:var(--ink);letter-spacing:.1em}
 .alltime{display:flex;flex-wrap:wrap;gap:8px 28px;align-items:baseline;margin-bottom:16px}
 .alltime b{font-size:clamp(30px,5vw,44px);letter-spacing:-.02em;line-height:1}
@@ -296,7 +298,8 @@ function calc(m){
 }
 const isAddon=m=>/add-?on|extra/i.test(String((m&&m.category)||''));
 function menuAll(){
-  const a=list('menu').map(calc).sort((x,y)=>String(x.name).localeCompare(String(y.name)));
+  const co=cats('menuCats'),rk=m=>{if(isAddon(m))return 999;const i=co.indexOf(m.category||'Other');return i<0?500:i};
+  const a=list('menu').map(calc).sort((x,y)=>rk(x)-rk(y)||String(x.category||'').localeCompare(String(y.category||''))||String(x.name).localeCompare(String(y.name)));
   const sm={};inM(list('sales')).forEach(s=>(s.lines||[]).forEach(l=>{sm[l.menu]=(sm[l.menu]||0)+(+l.qty||0)}));
   if(Object.keys(sm).length)a.forEach(x=>{x.units=sm[x.id]||0;x.actual=1});
   const sold=a.filter(x=>x.units>0);
@@ -559,7 +562,7 @@ function vIng(){
 function ingMenuSection(){
   const a=menuAll();
   return `<div class="top" style="margin:30px 0 10px"><div><h2 style="margin:0">Menu items</h2><p class="mut" style="font-size:14px">What each item costs from these ingredients — tap an item to see the breakdown</p></div><div class="tools"><button data-act="pbopen" data-id="">+ Add menu item</button></div></div>`+
-  (a.length?`<div class="days">${a.map(m=>{const tot=m.cost||0;return `<details class="mi"><summary><span><b>${esc(m.name)}</b><small>${esc(m.category||'')}</small></span><span><small>${m.ohOn?'Full cost':'Cost'}</small>${m.lines.length?fmt(m.ohOn?m.full+m.tax:tot,2):'—'}</span><span><small>Price</small>${m.price?fmt(m.price):'—'}</span><span><small>${m.ohOn?'Net margin':'Margin'}</small>${pct(m.pm)}</span><span><span class="pill ${m.status==='OK'?'k':'x'}">${esc(m.status)}</span></span></summary><div class="mib">${m.lines.length?`<div class="scroll"><table><thead><tr><th>Ingredient</th><th class="n">Qty</th><th class="n">Unit cost</th><th class="n">Cost</th><th class="n">Share</th></tr></thead><tbody>${costRows(m)}</tbody></table></div>`:'<p class="mut">No recipe yet.</p>'}<div class="tools" style="margin-top:10px"><button class="ghost" data-act="pbopen" data-id="${esc(m.id)}">Edit recipe &amp; price</button><button class="ghost" data-act="card" data-id="${esc(m.id)}">Cost card</button></div></div></details>`}).join('')}</div>`:'<div class="tw"><p class="empty">No menu items yet — add one and build its recipe from the ingredients above.</p></div>');
+  (a.length?`<div class="days">${a.map((m,i)=>{const tot=m.cost||0;return (i===0||(a[i-1].category||'')!==(m.category||'')?`<div class="mih">${esc(m.category||'Other')}</div>`:'')+`<details class="mi"><summary><span><b>${esc(m.name)}</b><small>${esc(m.category||'')}</small></span><span><small>${m.ohOn?'Full cost':'Cost'}</small>${m.lines.length?fmt(m.ohOn?m.full+m.tax:tot,2):'—'}</span><span><small>Price</small>${m.price?fmt(m.price):'—'}</span><span><small>${m.ohOn?'Net margin':'Margin'}</small>${pct(m.pm)}</span><span><span class="pill ${m.status==='OK'?'k':'x'}">${esc(m.status)}</span></span></summary><div class="mib">${m.lines.length?`<div class="scroll"><table><thead><tr><th>Ingredient</th><th class="n">Qty</th><th class="n">Unit cost</th><th class="n">Cost</th><th class="n">Share</th></tr></thead><tbody>${costRows(m)}</tbody></table></div>`:'<p class="mut">No recipe yet.</p>'}<div class="tools" style="margin-top:10px"><button class="ghost" data-act="pbopen" data-id="${esc(m.id)}">Edit recipe &amp; price</button><button class="ghost" data-act="card" data-id="${esc(m.id)}">Cost card</button></div></div></details>`}).join('')}</div>`:'<div class="tw"><p class="empty">No menu items yet — add one and build its recipe from the ingredients above.</p></div>');
 }
 function vMenu(){
   const a=menuAll(),costed=a.filter(m=>isFinite(m.cp)&&m.status!=='No recipe'),att=a.filter(m=>m.status!=='OK').length;
@@ -808,7 +811,7 @@ function pbCalc(){
 }
 function pbListDraw(){
   const e=$('#pbList');if(!e)return;const a=menuAll();
-  e.innerHTML=a.length?a.map(m=>`<button class="pbi${m.id===PB.id?' on':''}" data-pbload="${esc(m.id)}"><span>${esc(m.name)}<small>${esc(m.category||'')}</small></span><span class="n">${m.price?fmt(m.price):'—'}<small>cost ${fmt(m.ohOn?m.full+m.tax:m.cost,2)}</small></span></button>`).join(''):'<p class="mut">Saved items show here.</p>';
+  e.innerHTML=a.length?`<input type="search" id="pbQ" placeholder="Search items…" autocomplete="off" aria-label="Search saved items" style="margin-bottom:6px">`+a.map((m,i)=>(i===0||(a[i-1].category||'')!==(m.category||'')?`<div class="pbgh" data-gh="${esc(m.category||'Other')}">${esc(m.category||'Other')}</div>`:'')+`<button class="pbi${m.id===PB.id?' on':''}" data-pbload="${esc(m.id)}" data-n="${esc(String(m.name).toLowerCase())}" data-g="${esc(m.category||'Other')}"><span>${esc(m.name)}</span><span class="n">${m.price?fmt(m.price):'—'}<small>cost ${fmt(m.ohOn?m.full+m.tax:m.cost,2)}</small></span></button>`).join(''):'<p class="mut">Saved items show here.</p>';
 }
 function pbAct(a,t){
   if(a==='addline'){PB.lines.push({ing:'',qty:''});pbLinesDraw();pbCalc()}
@@ -1267,7 +1270,8 @@ function go(t){if(!VIEWS[t])t='dashboard';S.tab=t;S.built='';S.dayView='';if(loc
 $('#tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b)go(b.dataset.tab)});
 function pbField(t){const m={pbName:'name',pbCat:'category',pbP:'p',pbMode:'pmode',pbFix:'fix',pbUnits:'units',pbMethod:'method'};if(m[t.id]){PB[m[t.id]]=t.value;pbCalc();return}if(t.dataset.pl!=null){PB.lines[+t.dataset.pl][t.dataset.pk]=t.value;pbCalc()}}
 $('#view').addEventListener('keydown',e=>{if(e.target.id==='sdQ'&&e.key==='Enter'){e.preventDefault();const r=[...document.querySelectorAll('#sdEd [data-n]')].find(x=>!x.hidden&&!x.closest('.sdg').hidden);const i=r&&r.querySelector('input');if(i){i.focus();i.select()}}});
-$('#view').addEventListener('input',e=>{if(e.target.id==='sdQ'){sdFilter(e.target.value);return}if(e.target.id==='q')filter(e.target.value);if(e.target.id==='wi')whatIf();pbField(e.target);liveField(e.target)});
+$('#view').addEventListener('input',e=>{if(e.target.id==='pbQ'){const q=e.target.value.trim().toLowerCase(),vis={};document.querySelectorAll('#pbList [data-pbload]').forEach(b=>{const ok=!q||b.dataset.n.split(/[\s(]+/).some(w=>w.startsWith(q));b.hidden=!ok;if(ok)vis[b.dataset.g]=1});document.querySelectorAll('#pbList [data-gh]').forEach(h=>h.hidden=!vis[h.dataset.gh]);return}
+  if(e.target.id==='sdQ'){sdFilter(e.target.value);return}if(e.target.id==='q')filter(e.target.value);if(e.target.id==='wi')whatIf();pbField(e.target);liveField(e.target)});
 $('#view').addEventListener('change',e=>{if(e.target.id==='cardSel'){S.cardId=e.target.value;render()}pbField(e.target);liveField(e.target);ohField(e.target);
   if(e.target.id==='sdDate'&&e.target.value){sdLoad(e.target.value);sdDraw()}
   if(BEK.includes(e.target.id)){put('settings','main',{...(S.data.settings.main||{}),[e.target.id]:e.target.value===''?'':+e.target.value})}});
