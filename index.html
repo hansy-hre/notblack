@@ -197,7 +197,9 @@ dialog.dayd{width:min(720px,94vw);max-height:90vh;overflow:auto;padding:20px}.da
 .drow{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid var(--line);font-size:14px}.drow small{font-weight:400}
 .chit{fill:transparent;cursor:pointer}.chit:hover,.chit:focus{fill:var(--line);opacity:.45;outline:none}
 .dchips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:10px;font-size:13px}.dchips button{min-height:32px;padding:4px 10px;font-size:13px}
-#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s}
+.lgf{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}.lgf input[type=search]{flex:1 1 220px}.lgf select{flex:0 1 180px}.lgf input[type=search],.lgf select,#poFind{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:9px 10px;font-size:16px;color:var(--ink);min-height:44px}
+.lgtab td{vertical-align:top;font-size:13px}.lgd{max-width:420px;word-break:break-word;color:var(--mut)}.lgw td{background:color-mix(in srgb,var(--bad) 8%,transparent)}
+#toast{max-width:min(92vw,620px);text-align:center;position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s}
 #toast.on{opacity:1}
 </style>
 <dialog id="dlg">
@@ -246,16 +248,16 @@ const syncLabel=()=>(ROLE==='view'?'View only · ':'Saved · ')+USER;
 function loadLocal(){try{const j=JSON.parse(localStorage.getItem(LK)||'{}');COLS.forEach(c=>S.data[c]=j[c]||{})}catch(e){}}
 function saveLocal(){try{localStorage.setItem(LK,JSON.stringify(S.data));localStorage.setItem(QK,JSON.stringify(Q))}catch(e){}}
 function setSync(t){const e=$('#sync');if(e)e.textContent=t}
-function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),2600)}
+function toast(t,ms){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),ms||2600)}
 async function apiGet(p){const r=await fetch(API+'?'+new URLSearchParams({...p,code:CODE}),{cache:'no-store'});return r.json()}
 async function apiPost(b){const r=await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({...b,code:CODE})});return r.json()}
-function put(col,id,obj){if(ROLE==='view'){toast('View only — you can’t change data');return}obj={...obj,id,updated:Date.now()};S.data[col][id]=obj;Q.push({op:'put',col,id,doc:obj});saveLocal();render();flushSoon()}
-function del(col,id){if(ROLE==='view'){toast('View only — you can’t change data');return}delete S.data[col][id];Q.push({op:'del',col,id});saveLocal();render();flushSoon()}
-function putMany(col,items){if(ROLE==='view'){toast('View only');return}items.forEach(([id,o])=>{const d={...o,id,updated:Date.now()};S.data[col][id]=d;Q.push({op:'put',col,id,doc:d})});saveLocal();render();flushSoon()}
+function put(col,id,obj){if(ROLE==='view'){toast('View only — you can’t change data');return}const pv=S.data[col][id];obj={...obj,id,updated:Date.now()};S.data[col][id]=obj;Q.push({op:'put',col,id,doc:obj,base:pv?pv.updated??null:null});saveLocal();render();flushSoon()}
+function del(col,id){if(ROLE==='view'){toast('View only — you can’t change data');return}const pv=S.data[col][id];delete S.data[col][id];Q.push({op:'del',col,id,base:pv?pv.updated??null:null});saveLocal();render();flushSoon()}
+function putMany(col,items){if(ROLE==='view'){toast('View only');return}items.forEach(([id,o])=>{const pv=S.data[col][id],d={...o,id,updated:Date.now()};S.data[col][id]=d;Q.push({op:'put',col,id,doc:d,base:pv?pv.updated??null:null})});saveLocal();render();flushSoon()}
 function flushSoon(){setSync('Saving…');clearTimeout(flushSoon.t);flushSoon.t=setTimeout(flush,500)}
 async function flush(){
   if(flushing||!Q.length||!CODE)return;flushing=true;const ops=Q.slice();
-  try{const j=await apiPost({action:'batch',ops});if(!j.ok&&j.error==='view_only'){Q=[];saveLocal();applyRole('view');setSync(syncLabel());toast('View only — changes were not saved');loadAll();return}if(!j.ok)throw new Error(j.error);Q=Q.slice(ops.length);REV=j.rev;saveLocal();setSync(Q.length?'Saving…':syncLabel())}
+  try{const j=await apiPost({action:'batch',ops});if(!j.ok&&j.error==='view_only'){Q=[];saveLocal();applyRole('view');setSync(syncLabel());toast('View only — changes were not saved');loadAll();return}if(!j.ok)throw new Error(j.error);Q=Q.slice(ops.length);REV=j.rev;saveLocal();setSync(Q.length?'Saving…':syncLabel());if(j.warns&&j.warns.length){const w=j.warns[0];toast(`⚠ ${w.sec} · “${w.item}”: someone else changed it at the same time — your version was saved over theirs. Check Settings → Activity log.`+(j.warns.length>1?` (+${j.warns.length-1} more)`:''),9000)}}
   catch(e){setSync('Not saved yet — retrying');setTimeout(flush,6000)}
   finally{flushing=false;if(Q.length)flushSoon()}
 }
@@ -724,6 +726,24 @@ function vSet(){
 }
 const RL=[['view','View only — can look'],['edit','Edit — can add and change'],['admin','Admin — can also manage people']];
 let PPL=null,PPLerr='',pplArm='';
+const LG={a:null,err:'',who:'',sec:'',q:'',warn:false,n:200};
+function vLog(){return top('Activity log','Who added, changed or deleted what — and when. Kept in the “log” tab of the Google Sheet.','<button type="button" class="ghost" data-lg="reload">↻ Refresh</button>')+'<div id="logEd"></div>'}
+async function logLoad(){LG.a=null;LG.err='';logDraw();try{const j=await apiPost({action:'log',n:3000});if(j.ok)LG.a=j.log;else LG.err=j.error==='admin_only'?'Only an admin can see the activity log.':j.error==='unknown_action'?'The app’s Google Sheet script needs the latest update before the log can show.':(j.error||'Could not load')}catch(e){LG.err='Could not connect — check the internet and try again.'}logDraw()}
+function logDraw(){
+  const e=$('#logEd');if(!e)return;
+  if(LG.err){e.innerHTML=`<div class="card"><p class="bad">${esc(LG.err)}</p><button type="button" class="ghost" data-lg="reload">Try again</button></div>`;return}
+  if(!LG.a){e.innerHTML='<div class="card"><p class="mut">Loading…</p></div>';return}
+  const a=LG.a,ws=[...new Set(a.map(x=>x.who))].sort(),ss=[...new Set(a.map(x=>x.sec))].sort(),nw=a.filter(x=>x.warn).length,td=a.filter(x=>new Date(x.t).toDateString()===new Date().toDateString()).length;
+  e.innerHTML=`<div class="kpis">${kpi('Changes loaded',a.length)}${kpi('Today',td)}${kpi('People',ws.length)}${kpi('Warnings',nw?`<span class="bad">${nw}</span>`:'0','two edits at the same time')}</div>
+  <div class="card"><div class="lgf"><input type="search" id="lgQ" value="${esc(LG.q)}" placeholder="Search item or detail…" autocomplete="off" aria-label="Search the log"><select id="lgW" aria-label="Person">${opt([['','Everyone'],...ws.map(w=>[w,w])],LG.who)}</select><select id="lgS" aria-label="Section">${opt([['','All sections'],...ss.map(s=>[s,s])],LG.sec)}</select><label class="pochk" style="margin:0"><input type="checkbox" id="lgX" ${LG.warn?'checked':''}> Warnings only</label></div><div id="lgT"></div></div>`;
+  logRows();
+}
+function logRows(){
+  const e=$('#lgT');if(!e)return;const q=LG.q.trim().toLowerCase();
+  const r=LG.a.filter(x=>(!LG.who||x.who===LG.who)&&(!LG.sec||x.sec===LG.sec)&&(!LG.warn||x.warn)&&(!q||(x.item+' '+x.det+' '+x.warn).toLowerCase().includes(q)));
+  const f=t=>{const d=new Date(t);return d.toLocaleDateString('en-GB',{day:'2-digit',month:'short'})+' '+d.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})};
+  e.innerHTML=r.length?`<div class="tw scroll"><table class="lgtab"><thead><tr><th>When</th><th>Who</th><th>What</th><th>Item</th><th>Details</th></tr></thead><tbody>${r.slice(0,LG.n).map(x=>`<tr class="${x.warn?'lgw':''}"><td style="white-space:nowrap">${esc(f(x.t))}</td><td><b>${esc(x.who)}</b></td><td><span class="pill ${x.act==='Deleted'?'x':x.act==='Added'?'k':''}">${esc(x.act)}</span><small class="mut" style="display:block">${esc(x.sec)}</small></td><td>${esc(x.item)}</td><td class="lgd">${esc(x.det)}${x.warn?`<div class="bad"><b>⚠ ${esc(x.warn)}</b></div>`:''}</td></tr>`).join('')}</tbody></table></div>${r.length>LG.n?`<div class="tools" style="margin-top:10px"><button type="button" class="ghost" data-lg="more">Show more (${r.length-LG.n} left)</button></div>`:''}`:'<p class="empty">Nothing matches.</p>';
+}
 function genCode(){const a=new Uint32Array(1);crypto.getRandomValues(a);let c;do{c=String(100000+a[0]%900000);a[0]=a[0]*7+13}while(PPL&&PPL.some(u=>u.code===c));return c}
 async function pplLoad(){PPL=null;PPLerr='';pplDraw();try{const j=await apiPost({action:'users'});if(j.ok)PPL=j.users;else PPLerr=j.error==='admin_only'?'Only an admin can manage people.':(j.error||'Could not load')}catch(e){PPLerr='Could not connect — check the internet and try again.'}pplDraw()}
 function pplDraw(){
@@ -1197,6 +1217,7 @@ const LIVE={
   'break-even':{ed:'#beEd',init(){beDraw()},refresh(){beCalc()}},
   staff:{ed:'#pyEd',init(){pyDraw()},refresh(){pyDraw()}},
   prefs:{ed:'#ppl',init(){pplLoad()},refresh(){}},
+  log:{ed:'#logEd',init(){logLoad()},refresh(){}},
   overhead:{ed:'#ohEd',init(){ohDraw()},refresh(){ohCalc()}},
   payback:{ed:'#tgEd',init(){tgDraw()},refresh(){tgCalc()}}
 };
@@ -1205,6 +1226,7 @@ function liveField(t){
   if(t.dataset.sq!=null){SD.q[t.dataset.sq]=t.value;sdCalc()}
   else if(id==='sdCash'){SD.cash=t.value;sdCalc()}else if(id==='sdCard'){SD.card=t.value;sdCalc()}else if(id==='sdNote')SD.note=t.value;
   else if(t.dataset.cc!=null){CC[t.dataset.cc]=t.value;ccCalc()}
+  else if(id==='lgQ'){LG.q=t.value;LG.n=200;logRows()}else if(id==='lgW'){LG.who=t.value;LG.n=200;logRows()}else if(id==='lgS'){LG.sec=t.value;LG.n=200;logRows()}else if(id==='lgX'){LG.warn=t.checked;LG.n=200;logRows()}
   else if(t.dataset.pol!=null){const l=PO.lines[+t.dataset.pol];if(l){l[t.dataset.pok]=t.value;PO.dirty=true;poCalc()}}
   else if(id==='poQ'){if(PO.q!==t.value){PO.q=t.value;poPickDraw()}}
   else if(id==='poNo'){PO.no=t.value}else if(id==='poDate'){PO.date=t.value}else if(id==='poSup'){PO.supplier=t.value}else if(id==='poNotes'){PO.notes=t.value}else if(id==='poDisc'){PO.discount=t.value;poCalc()}
@@ -1414,9 +1436,9 @@ function pyAct(a){
   pyCalc();toast('Salaries posted to Expenses');
 }
 
-const VIEWS={dashboard:['Dashboard',vDash],report:['Month report',vReport],'p-and-l':['P&L',vPL],'daily-sales':['Daily sales',vSales],'shift-close':['Shift close',vShifts],'pre-opening':['Pre-opening',vSetup],expenses:['Expenses',vExp],staff:['Staff & payroll',vStaff],ingredients:['Ingredients & stock',vIng],'stock-count':['Stock count',vCount],'purchase-order':['Purchase order',vPO],menu:['Menu costing',vMenu],pricing:['Price builder',vPrice],'cost-card':['Cost card',vCard],recipes:['Recipes',vRecipes],overhead:['Fixed costs',vOH],payback:['Payback',vPayback],'break-even':['Break-even',vBE],waste:['Waste',vWaste],prefs:['Settings',vSet]};
+const VIEWS={dashboard:['Dashboard',vDash],report:['Month report',vReport],'p-and-l':['P&L',vPL],'daily-sales':['Daily sales',vSales],'shift-close':['Shift close',vShifts],'pre-opening':['Pre-opening',vSetup],expenses:['Expenses',vExp],staff:['Staff & payroll',vStaff],ingredients:['Ingredients & stock',vIng],'stock-count':['Stock count',vCount],'purchase-order':['Purchase order',vPO],menu:['Menu costing',vMenu],pricing:['Price builder',vPrice],'cost-card':['Cost card',vCard],recipes:['Recipes',vRecipes],overhead:['Fixed costs',vOH],payback:['Payback',vPayback],'break-even':['Break-even',vBE],waste:['Waste',vWaste],prefs:['Settings',vSet],log:['Activity log',vLog]};
 
-const GROUPS=[['dashboard','Dashboard',['dashboard']],['report','Reports',['report','p-and-l','break-even','payback']],['daily-sales','Sales',['daily-sales','shift-close']],['expenses','Expenses',['expenses','overhead','pre-opening','staff']],['ingredients','Stock',['ingredients','stock-count','purchase-order','waste']],['menu','Menu',['menu','recipes','pricing','cost-card']],['prefs','Settings',['prefs']]];
+const GROUPS=[['dashboard','Dashboard',['dashboard']],['report','Reports',['report','p-and-l','break-even','payback']],['daily-sales','Sales',['daily-sales','shift-close']],['expenses','Expenses',['expenses','overhead','pre-opening','staff']],['ingredients','Stock',['ingredients','stock-count','purchase-order','waste']],['menu','Menu',['menu','recipes','pricing','cost-card']],['prefs','Settings',['prefs','log']]];
 const grpOf=t=>GROUPS.find(g=>g[2].includes(t))||GROUPS[0];
 function subnav(){const g=grpOf(S.tab);return g[2].length>1?`<div class="subnav">${g[2].map(k=>`<button data-tab="${k}" aria-current="${k===S.tab}">${esc(VIEWS[k][0])}</button>`).join('')}</div>`:''}
 function render(){
@@ -1461,6 +1483,7 @@ $('#view').addEventListener('click',e=>{
     return}
   const pk=e.target.closest('[data-popick],[data-porm],[data-poload]');if(pk){if(pk.dataset.popick){poAddIng(pk.dataset.popick,1);PO.q='';const q=$('#poQ');if(q){q.value='';q.focus()}poPickDraw();poLinesDraw();poCalc()}else if(pk.dataset.porm!=null){PO.lines.splice(+pk.dataset.porm,1);poLinesDraw();poCalc()}else{poLoad(pk.dataset.poload);poDraw();poSide();window.scrollTo(0,0)}return}
   const dd=e.target.closest('[data-dday],[data-dopen],[data-dclose]');if(dd){if(dd.dataset.dday)dayShow(dd.dataset.dday);else{$('#dayDlg').close();if(dd.dataset.dopen){sdLoad(dd.dataset.dopen);go('daily-sales')}}return}
+  const lg=e.target.closest('[data-lg]');if(lg){if(lg.dataset.lg==='more'){LG.n+=300;logRows()}else logLoad();return}
   const sx=e.target.closest('[data-sx]');if(sx){const id=sx.dataset.sx,v=Math.max(0,(+SD.q[id]||0)+(+sx.dataset.d));SD.q[id]=v?String(v):'';const x=document.getElementById('sq_'+id);if(x)x.value=SD.q[id];sdCalc();return}
   const lx=e.target.closest('[data-sd],[data-sdday],[data-cca],[data-poa]');
   if(lx){if(lx.dataset.sd)sdAct(lx.dataset.sd);else if(lx.dataset.sdday){sdLoad(lx.dataset.sdday);sdDraw();window.scrollTo(0,0)}else if(lx.dataset.cca)ccAct(lx.dataset.cca);else poAct(lx.dataset.poa,lx);return}
