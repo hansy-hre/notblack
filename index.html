@@ -64,6 +64,9 @@ body.ro [data-oha],body.ro [data-ohrm]{display:none!important}
 }
 .fxu{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px;background:var(--ink);color:var(--bg);border-radius:12px;padding:14px 16px;margin-bottom:14px}.fxu b{font-size:clamp(26px,4vw,34px)}.fxu b small{font-size:.45em;opacity:.7}.fxu span:last-child{flex-basis:100%;font-size:13px;opacity:.75}
 .ohtip{background:var(--soft);border-radius:10px;padding:10px 12px;font-size:14px;margin:0}
+.recg{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(290px,100%),1fr));gap:14px}.recc h2{margin:0;font-size:18px}.rch{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;margin-bottom:8px}.recc table{width:100%;font-size:14px;margin:4px 0 8px}.recc td{padding:4px 0;border-bottom:1px solid var(--line)}.recc ol{margin:6px 0 0;padding-inline-start:20px;font-size:14px;line-height:1.5}
+#pbMethod{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:9px 10px;font-size:15px;color:var(--ink);width:100%;font-family:inherit;margin-top:5px}
+@media print{.recg{display:block}.recc{margin-bottom:10px;break-inside:avoid}}
 .login{max-width:420px;margin:40px auto}.login form{display:flex;gap:10px;margin-top:14px}.login input{flex:1;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:10px 12px;font-size:18px;color:var(--ink);letter-spacing:.1em}
 .alltime{display:flex;flex-wrap:wrap;gap:8px 28px;align-items:baseline;margin-bottom:16px}
 .alltime b{font-size:clamp(30px,5vw,44px);letter-spacing:-.02em;line-height:1}
@@ -567,6 +570,15 @@ function vMenu(){
   `<p class="sample">Price “auto” = full cost (variable + fixed cost per unit) ÷ (1 − target margin − taxes) + VAT, rounded up to the next 5. Fixed costs are set in Expenses → Fixed costs. Add-ons (category “Add-ons”) only carry their ingredients; a minus quantity takes an ingredient out — e.g. oat milk swap = +200 ml oat milk, −200 ml full cream milk. Class needs expected units: Star = popular &amp; profitable, Plow horse = popular but low profit, Puzzle = profitable but slow, Dog = neither.</p>`;
 }
 
+const fq=n=>{n=+n||0;return Math.abs(n%1)<1e-9?fmt(n):fmt(n,1)};
+function vRecipes(){
+  const a=menuAll(),cs=[...new Set(a.map(m=>m.category||'Other'))],f=S.recCat||'',sh=a.filter(m=>!f||(m.category||'Other')===f);
+  const chips=`<div class="chips"><button class="${f?'ghost':''}" data-act="reccat" data-c="">All (${a.length})</button>${cs.map(c=>`<button class="${f===c?'':'ghost'}" data-act="reccat" data-c="${esc(c)}">${esc(c)}</button>`).join('')}</div>`;
+  return top('Recipes','The standard recipe for every item — so every cup tastes the same',printBtn)+chips+
+  (sh.length?`<div class="recg">${sh.map(m=>`<div class="card recc"><div class="rch"><div><h2>${esc(m.name)}</h2><span class="mut">${esc(m.category||'')}</span></div><button class="ed" data-act="pbopen" data-id="${esc(m.id)}">Edit</button></div>
+    <table>${m.lines.map(l=>`<tr><td>${esc(l.name)}</td><td class="n">${l.qty<0?'− ':''}${fq(Math.abs(l.qty))} ${esc(l.u)}</td></tr>`).join('')||'<tr><td class="mut">No ingredients yet</td></tr>'}</table>
+    ${m.method?`<ol>${String(m.method).split('\n').map(s=>s.trim()).filter(Boolean).map(s=>`<li>${esc(s)}</li>`).join('')}</ol>`:'<p class="mut" style="font-size:13px">No method yet — add it in Price builder.</p>'}</div>`).join('')}</div>`:'<div class="tw"><p class="empty">No items in this category.</p></div>');
+}
 function vCard(){
   const a=menuAll();
   if(!a.length)return top('Cost card','Pick a menu item to see exactly what it costs')+'<div class="tw"><p class="empty">Add menu items in “Menu costing” first.</p></div>';
@@ -737,9 +749,9 @@ function costRows(m){
 }
 
 /* ---------- price builder ---------- */
-const PB={id:'',name:'',category:'',lines:[{ing:'',qty:''}],p:'',pmode:'margin',fix:'',units:''};
+const PB={id:'',name:'',category:'',lines:[{ing:'',qty:''}],p:'',pmode:'margin',fix:'',units:'',method:''};
 let pbDelArm=false;
-function pbLoad(id){const m=id&&S.data.menu[id];Object.assign(PB,m?{id,name:m.name||'',category:m.category||'',lines:(m.lines||[]).map(l=>({ing:l.ing,qty:l.qty})),p:m.margin??'',pmode:m.pmode||'margin',fix:m.price||'',units:m.units||''}:{id:'',name:'',category:'',lines:[{ing:'',qty:''}],p:'',pmode:'margin',fix:'',units:''});if(!PB.lines.length)PB.lines.push({ing:'',qty:''});pbDelArm=false}
+function pbLoad(id){const m=id&&S.data.menu[id];Object.assign(PB,m?{id,name:m.name||'',category:m.category||'',lines:(m.lines||[]).map(l=>({ing:l.ing,qty:l.qty})),p:m.margin??'',pmode:m.pmode||'margin',fix:m.price||'',units:m.units||'',method:m.method||''}:{id:'',name:'',category:'',lines:[{ing:'',qty:''}],p:'',pmode:'margin',fix:'',units:'',method:''});if(!PB.lines.length)PB.lines.push({ing:'',qty:''});pbDelArm=false}
 function vPrice(){
   return top('Price builder','Type the item, add what goes into it, set the profit % you want — the price calculates itself')+
   `<div class="pbg"><div class="card pb" id="pbEd"></div><div class="card"><h2>Saved items</h2><div id="pbList"></div></div></div>`;
@@ -754,6 +766,7 @@ function pbDraw(){
   <div class="tools" style="margin-top:6px"><button type="button" class="ghost" data-pb="addline">+ Add ingredient</button><button type="button" class="ghost" data-pb="addfix">+ Fixed cost per unit</button><button type="button" class="ghost" data-pb="newing">+ New ingredient (not in the list)</button></div>
   <div id="pbNew" class="pbnew" hidden><label>Name<input id="niName" placeholder="e.g. Cocoa powder"></label><label>Price of one pack<input id="niPrice" type="number" step="any" inputmode="decimal"></label><label>Pack size<input id="niSize" type="number" step="any" inputmode="decimal" value="1"></label><label>Unit<select id="niUnit">${opt(['kg','g','L','ml','pc'],'kg')}</select></label><button type="button" data-pb="saveing">Add &amp; use</button></div>
   <div class="pbtot"><span id="pbCostL">Total cost per serving</span><b id="pbCost">0</b></div><div id="pbOh"></div>
+  <h2 style="margin:20px 0 8px">How to make it</h2><label style="font-size:13px;color:var(--mut)">One step per line — shows in Menu → Recipes<textarea id="pbMethod" rows="4" placeholder="e.g. Pull a double shot (18 g in, 36 g out)&#10;Steam 180 ml milk to thick foam&#10;Pour over the shot">${esc(PB.method)}</textarea></label>
   <h2 style="margin:20px 0 8px">Profit</h2>
   <div class="pbh"><label>Profit % you want<input id="pbP" type="number" step="any" inputmode="decimal" value="${esc(PB.p)}" placeholder="${esc(st.margin)}"></label><label>Profit % is<select id="pbMode">${opt([['margin','% of the selling price'],['markup','% on top of the cost']],PB.pmode)}</select></label></div>
   <div class="kpis" id="pbRes" style="margin-top:14px"></div>
@@ -802,7 +815,7 @@ function pbAct(a,t){
   else if(a==='save'){if(!PB.name.trim()){toast('Type the item name first');$('#pbName').focus();return}
     if(list('menu').some(m=>m.id!==PB.id&&String(m.name).toLowerCase()===PB.name.trim().toLowerCase())){toast('An item with this name already exists');return}
     const id=PB.id||uid(),old=S.data.menu[id]||{created:Date.now()};
-    put('menu',id,{...old,name:PB.name.trim(),category:PB.category,margin:PB.p===''?'':+PB.p,pmode:PB.pmode,price:+PB.fix>0?+PB.fix:'',units:+PB.units>0?+PB.units:'',lines:PB.lines.filter(l=>l.ing&&+l.qty).map(l=>({ing:l.ing,qty:+l.qty}))});
+    put('menu',id,{...old,name:PB.name.trim(),category:PB.category,margin:PB.p===''?'':+PB.p,pmode:PB.pmode,price:+PB.fix>0?+PB.fix:'',units:+PB.units>0?+PB.units:'',method:String(PB.method||'').trim(),lines:PB.lines.filter(l=>l.ing&&+l.qty).map(l=>({ing:l.ing,qty:+l.qty}))});
     PB.id=id;pbDraw();pbListDraw();toast('Saved — it also shows in Menu costing')}
   else if(a==='new'){pbLoad('');pbDraw();pbListDraw();$('#pbName').focus()}
   else if(a==='card'){S.cardId=PB.id;go('cost-card')}
@@ -1215,9 +1228,9 @@ function pyAct(a){
   pyCalc();toast('Salaries posted to Expenses');
 }
 
-const VIEWS={dashboard:['Dashboard',vDash],report:['Month report',vReport],'p-and-l':['P&L',vPL],'daily-sales':['Daily sales',vSales],'shift-close':['Shift close',vShifts],'pre-opening':['Pre-opening',vSetup],expenses:['Expenses',vExp],staff:['Staff & payroll',vStaff],ingredients:['Ingredients & stock',vIng],'stock-count':['Stock count',vCount],'purchase-order':['Purchase order',vPO],menu:['Menu costing',vMenu],pricing:['Price builder',vPrice],'cost-card':['Cost card',vCard],overhead:['Fixed costs',vOH],payback:['Payback',vPayback],'break-even':['Break-even',vBE],waste:['Waste',vWaste],prefs:['Settings',vSet]};
+const VIEWS={dashboard:['Dashboard',vDash],report:['Month report',vReport],'p-and-l':['P&L',vPL],'daily-sales':['Daily sales',vSales],'shift-close':['Shift close',vShifts],'pre-opening':['Pre-opening',vSetup],expenses:['Expenses',vExp],staff:['Staff & payroll',vStaff],ingredients:['Ingredients & stock',vIng],'stock-count':['Stock count',vCount],'purchase-order':['Purchase order',vPO],menu:['Menu costing',vMenu],pricing:['Price builder',vPrice],'cost-card':['Cost card',vCard],recipes:['Recipes',vRecipes],overhead:['Fixed costs',vOH],payback:['Payback',vPayback],'break-even':['Break-even',vBE],waste:['Waste',vWaste],prefs:['Settings',vSet]};
 
-const GROUPS=[['dashboard','Dashboard',['dashboard']],['report','Reports',['report','p-and-l','break-even','payback']],['daily-sales','Sales',['daily-sales','shift-close']],['expenses','Expenses',['expenses','overhead','pre-opening','staff']],['ingredients','Stock',['ingredients','stock-count','purchase-order','waste']],['menu','Menu',['menu','pricing','cost-card']],['prefs','Settings',['prefs']]];
+const GROUPS=[['dashboard','Dashboard',['dashboard']],['report','Reports',['report','p-and-l','break-even','payback']],['daily-sales','Sales',['daily-sales','shift-close']],['expenses','Expenses',['expenses','overhead','pre-opening','staff']],['ingredients','Stock',['ingredients','stock-count','purchase-order','waste']],['menu','Menu',['menu','recipes','pricing','cost-card']],['prefs','Settings',['prefs']]];
 const grpOf=t=>GROUPS.find(g=>g[2].includes(t))||GROUPS[0];
 function subnav(){const g=grpOf(S.tab);return g[2].length>1?`<div class="subnav">${g[2].map(k=>`<button data-tab="${k}" aria-current="${k===S.tab}">${esc(VIEWS[k][0])}</button>`).join('')}</div>`:''}
 function render(){
@@ -1234,7 +1247,7 @@ function filter(v){v=v.trim().toLowerCase();document.querySelectorAll('#view tr[
 function go(t){if(!VIEWS[t])t='dashboard';S.tab=t;S.built='';S.dayView='';if(location.hash.slice(1)!==t)history.replaceState(null,'','#'+t);render();window.scrollTo(0,0)}
 
 $('#tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b)go(b.dataset.tab)});
-function pbField(t){const m={pbName:'name',pbCat:'category',pbP:'p',pbMode:'pmode',pbFix:'fix',pbUnits:'units'};if(m[t.id]){PB[m[t.id]]=t.value;pbCalc();return}if(t.dataset.pl!=null){PB.lines[+t.dataset.pl][t.dataset.pk]=t.value;pbCalc()}}
+function pbField(t){const m={pbName:'name',pbCat:'category',pbP:'p',pbMode:'pmode',pbFix:'fix',pbUnits:'units',pbMethod:'method'};if(m[t.id]){PB[m[t.id]]=t.value;pbCalc();return}if(t.dataset.pl!=null){PB.lines[+t.dataset.pl][t.dataset.pk]=t.value;pbCalc()}}
 $('#view').addEventListener('input',e=>{if(e.target.id==='q')filter(e.target.value);if(e.target.id==='wi')whatIf();pbField(e.target);liveField(e.target)});
 $('#view').addEventListener('change',e=>{if(e.target.id==='cardSel'){S.cardId=e.target.value;render()}pbField(e.target);liveField(e.target);ohField(e.target);
   if(e.target.id==='sdDate'&&e.target.value){sdLoad(e.target.value);sdDraw()}
@@ -1264,6 +1277,7 @@ $('#view').addEventListener('click',e=>{
   else if(a==='logout'){logout('Signed out')}
   else if(a==='copypl'){navigator.clipboard.writeText(plText()).then(()=>toast('P&L copied'),()=>toast('Copy was blocked'))}
   else if(a==='print'){const t=document.title;document.title='NOT BLACK — '+(VIEWS[S.tab]||['Report'])[0]+' — '+monthLabel();window.print();setTimeout(()=>document.title=t,500)}
+  else if(a==='reccat'){S.recCat=b.dataset.c;S.built='';render()}
   else if(a==='repyear'){S.repYear=+b.dataset.y;S.built='';render()}
   else if(a==='copyrep'){navigator.clipboard.writeText(reportText()).then(()=>toast('Report copied'),()=>toast('Copy was blocked'))}
   else if(a==='card'){S.cardId=b.dataset.id;go('cost-card')}
