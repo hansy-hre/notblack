@@ -217,6 +217,7 @@ dialog.dayd{width:min(720px,94vw);max-height:90vh;overflow:auto;padding:20px}.da
 .posxr{all:unset;cursor:pointer;color:var(--mut);font-size:11px;padding:0 4px}.posq{display:flex;align-items:center;gap:6px}.posq button{min-height:32px;width:32px;padding:0;background:transparent;color:var(--ink);border-color:var(--line)}
 .postot{display:flex;justify-content:space-between;align-items:baseline;border-top:2px solid var(--ink);padding-top:10px;font-size:15px}.postot b{font-size:26px;letter-spacing:-.02em}
 .posp{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:12px 0 8px}.posc label{display:flex;flex-direction:column;gap:5px;font-size:13px;color:var(--mut)}.posc input{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:9px 10px;font-size:18px;color:var(--ink);min-height:44px;width:100%}.posc .poscat{margin-top:6px}.poschg{display:flex;justify-content:space-between;margin:8px 0;font-size:15px}
+.posopt{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-top:10px;font-size:13px}.posopt .pochk{margin:0}.posopt label{display:flex;align-items:center;gap:6px;color:var(--mut)}.posopt select{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:5px 8px;color:var(--ink)}.posopt button{min-height:34px;padding:4px 10px;font-size:13px}
 .poscharge{width:100%;min-height:58px;font-size:18px;font-weight:700;margin-top:8px}.poscharge:disabled{opacity:.4}
 #toast{max-width:min(92vw,620px);text-align:center;position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s}
 #toast.on{opacity:1}
@@ -1050,11 +1051,24 @@ function posDraw(){
     <div class="posls">${POS.lines.length?POS.lines.map((l,i)=>{const m=S.data.menu[l.menu]||{};return `<div class="posln${i===POS.sel?' on':''}" data-poss="${i}"><div><b>${esc(m.name||'?')}</b>${l.extras.map((x,j)=>`<small>+ ${esc((S.data.menu[x]||{}).name||'?')} <button type="button" class="posxr" data-posxr="${i}:${j}" aria-label="Remove extra">✕</button></small>`).join('')}</div><span class="posq"><button type="button" data-posm="${i}" aria-label="One less">−</button><b>${l.qty}</b><button type="button" data-posp="${i}" aria-label="One more">+</button></span><b class="n">${fmt(posLineTot(l))}</b></div>`}).join(''):'<p class="mut" style="padding:20px 0;text-align:center">Tap a drink to start the order.</p>'}</div>
     <div class="postot"><span>Total</span><b>${fmt(tot,2)} ${esc(C())}</b></div>
     <div class="posp">${['Cash','Card','InstaPay'].map(p=>`<button type="button" class="${POS.pay===p?'':'ghost'}" data-posy="${p}">${p}</button>`).join('')}</div>
-    ${POS.pay==='Cash'?`<div class="posc"><label>Customer gave${inp('posGiven',POS.given,'0')}</label><div class="poscat">${[...new Set([Math.ceil(tot),Math.ceil(tot/50)*50,Math.ceil(tot/100)*100,200].filter(v=>v>=tot&&v>0))].slice(0,4).map(v=>`<button type="button" class="ghost" data-posg="${v}">${fmt(v)}</button>`).join('')}</div><div class="poschg">Change <b id="posChg">${chg==null?'—':chg<0?'<span class="bad">'+fmt(chg,2)+'</span>':fmt(chg,2)}</b></div></div>`:''}
+    ${POS.pay==='Cash'?`<div class="posc"><label>Customer gave${inp('posGiven',POS.given,'0')}</label><div class="poscat">${[...new Set([Math.ceil(tot),Math.ceil(tot/50)*50,Math.ceil(tot/100)*100,200].filter(v=>tot>0&&v>=tot))].slice(0,4).map(v=>`<button type="button" class="ghost" data-posg="${v}">${fmt(v)}</button>`).join('')}</div><div class="poschg">Change <b id="posChg">${chg==null?'—':chg<0?'<span class="bad">'+fmt(chg,2)+'</span>':fmt(chg,2)}</b></div></div>`:''}
     <button type="button" class="poscharge" data-posk="charge" ${POS.lines.length?'':'disabled'}>Charge ${fmt(tot,2)}</button>
+    <div class="posopt"><label class="pochk"><input type="checkbox" id="posAuto" ${set().posAutoPrint?'checked':''}> Print the receipt after every order</label><label>Paper<select id="posPaper">${opt([['80','80 mm'],['58','58 mm']],set().posPaper||'80')}</select></label>${ords.length?`<button type="button" class="ghost" data-posr="${ords[ords.length-1].no}">🖨 Last receipt</button>`:''}</div>
     <h3 style="font-size:14px;margin:18px 0 6px">Today’s orders</h3>
-    ${ords.length?ords.slice().reverse().slice(0,8).map(o=>`<div class="drow"><span>#${o.no} · ${new Date(o.t).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}<small class="mut"> · ${esc(o.pay)} · ${esc(o.items.map(x=>x.q+'× '+x.n).join(', '))}</small></span><span><b>${fmt(o.total)}</b> <button type="button" class="ed" data-posv="${o.no}">${POS.voidArm===String(o.no)?'Tap again':'Void'}</button></span></div>`).join(''):'<p class="mut" style="font-size:13px">No orders yet today.</p>'}
+    ${ords.length?ords.slice().reverse().slice(0,8).map(o=>`<div class="drow"><span>#${o.no} · ${new Date(o.t).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}<small class="mut"> · ${esc(o.pay)} · ${esc(o.items.map(x=>x.q+'× '+x.n).join(', '))}</small></span><span><b>${fmt(o.total)}</b> <button type="button" class="ed" data-posr="${o.no}" title="Print receipt">🖨</button> <button type="button" class="ed" data-posv="${o.no}">${POS.voidArm===String(o.no)?'Tap again':'Void'}</button></span></div>`).join(''):'<p class="mut" style="font-size:13px">No orders yet today.</p>'}
   </div>`;
+}
+function posReceipt(o){
+  const st=set(),w=st.posPaper==='58'?'58mm':'80mm',dt=new Date(o.t);
+  const rows=o.items.map(x=>{const base=posPrice(x.id),ex=(x.x||[]).map(id=>[(S.data.menu[id]||{}).name||'',posPrice(id)]),unit=base+ex.reduce((s,e)=>s+e[1],0);
+    return `<tr><td>${x.q}× ${esc((S.data.menu[x.id]||{}).name||x.n)}${ex.map(e=>`<div class="s">+ ${esc(e[0])}</div>`).join('')}</td><td class="n">${fmt(unit*x.q,2)}</td></tr>`}).join('');
+  const h=`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Receipt #${o.no}</title><style>@page{size:${w} auto;margin:3mm}body{font-family:Inter,Arial,sans-serif;color:#000;width:${w==='58mm'?'52mm':'74mm'};margin:0 auto;font-size:12px}h1{font-size:20px;margin:4px 0 0;text-align:center;letter-spacing:.02em}.c{text-align:center}.m{color:#000;font-size:11px}table{width:100%;border-collapse:collapse;margin:8px 0}td{padding:3px 0;vertical-align:top}.n{text-align:right;white-space:nowrap;padding-left:6px}.s{font-size:11px;padding-left:12px}.l{border-top:1px dashed #000;margin:6px 0}.t td{font-size:15px;font-weight:800;padding-top:6px}</style></head><body>
+  <h1>NOT BLACK</h1><div class="c m">${esc(st.receiptLine||'Coffee shop')}</div><div class="l"></div>
+  <div class="m">Order <b>#${o.no}</b> · ${dt.toLocaleDateString('en-GB')} ${dt.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}${o.by?' · '+esc(o.by):''}</div>
+  <table>${rows}</table><div class="l"></div>
+  <table><tr class="t"><td>Total</td><td class="n">${fmt(o.total,2)} ${esc(C())}</td></tr><tr><td>Paid by</td><td class="n">${esc(o.pay)}</td></tr>${o.given!=null?`<tr><td>Cash given</td><td class="n">${fmt(o.given,2)}</td></tr><tr><td>Change</td><td class="n">${fmt(o.given-o.total,2)}</td></tr>`:''}</table>
+  <div class="l"></div><div class="c">${esc(st.receiptThanks||'Thank you — see you soon ☕')}</div></body></html>`;
+  const f=document.createElement('iframe');f.style.cssText='position:fixed;right:0;bottom:0;width:0;height:0;border:0';document.body.append(f);f.srcdoc=h;f.onload=()=>{try{f.contentWindow.focus();f.contentWindow.print()}catch(x){toast('Printing was blocked')}setTimeout(()=>f.remove(),60000)};
 }
 function posApply(d,items,sign,payKey,amt){
   const vat=VAT(),cur=S.data.sales[d]||{created:Date.now(),date:d,lines:[],cash:'',card:'',note:''},by={};
@@ -1081,9 +1095,9 @@ function posAct(a,v){
     if(POS.pay==='Cash'&&POS.given!==''&&+POS.given<tot){toast('The customer gave less than the total');return}
     const items=[];POS.lines.forEach(l=>{items.push([l.menu,l.qty]);l.extras.forEach(x=>items.push([x,l.qty]))});
     const [doc,delta]=posApply(d,items,1,POS.pay==='Cash'?'cash':'card',tot),no=((doc.orders||[]).reduce((m,o)=>Math.max(m,o.no),0))+1;
-    doc.orders=[...(doc.orders||[]),{no,t:Date.now(),pay:POS.pay,total:tot,items:POS.lines.map(l=>({n:(S.data.menu[l.menu]||{}).name+(l.extras.length?' + '+l.extras.map(x=>(S.data.menu[x]||{}).name).join(' + '):''),q:l.qty,id:l.menu,x:l.extras}))}];
+    const ord={no,t:Date.now(),pay:POS.pay,total:tot,by:USER||'',...(POS.pay==='Cash'&&POS.given!==''?{given:+POS.given}:{}),items:POS.lines.map(l=>({n:(S.data.menu[l.menu]||{}).name+(l.extras.length?' + '+l.extras.map(x=>(S.data.menu[x]||{}).name).join(' + '):''),q:l.qty,id:l.menu,x:l.extras}))};doc.orders=[...(doc.orders||[]),ord];
     const chg=POS.pay==='Cash'&&POS.given!==''?+POS.given-tot:null;
-    put('sales',d,doc);applyStock(delta);POS.lines=[];POS.sel=-1;POS.given='';toast(`Order #${no} · ${fmt(tot,2)} ${C()}`+(chg?` — change ${fmt(chg,2)}`:''),4000);return}
+    put('sales',d,doc);applyStock(delta);if(set().posAutoPrint)posReceipt(ord);POS.lines=[];POS.sel=-1;POS.given='';toast(`Order #${no} · ${fmt(tot,2)} ${C()}`+(chg?` — change ${fmt(chg,2)}`:''),4000);posDraw();return}
   else if(a==='void'){
     if(POS.voidArm!==String(v)){POS.voidArm=String(v);posDraw();return}POS.voidArm='';const d=today(),s=S.data.sales[d];if(!s)return;const o=(s.orders||[]).find(x=>x.no===+v);if(!o)return;
     const items=[];o.items.forEach(l=>{items.push([l.id,l.q]);(l.x||[]).forEach(x=>items.push([x,l.q]))});
@@ -1656,6 +1670,8 @@ $('#view').addEventListener('change',e=>{if(e.target.id==='cardSel'){S.cardId=e.
   if(e.target.id==='sdDate'&&e.target.value){sdLoad(e.target.value);sdDraw()}
   if(e.target.id==='wWho')WS.who=e.target.value;
   if(e.target.id==='wTarget')put('settings','main',{...(S.data.settings.main||{}),wasteTarget:e.target.value===''?'':+e.target.value});
+  if(e.target.id==='posAuto')put('settings','main',{...(S.data.settings.main||{}),posAutoPrint:e.target.checked});
+  if(e.target.id==='posPaper')put('settings','main',{...(S.data.settings.main||{}),posPaper:e.target.value});
   if(e.target.id==='exWarn')put('settings','main',{...(S.data.settings.main||{}),expWarn:e.target.value===''?'':+e.target.value});
   if(BEK.includes(e.target.id)){put('settings','main',{...(S.data.settings.main||{}),[e.target.id]:e.target.value===''?'':+e.target.value})}});
 $('#view').addEventListener('click',e=>{
@@ -1689,7 +1705,8 @@ $('#view').addEventListener('click',e=>{
     else if(d.exu){del('batches',d.exu);toast('Removed')}
     else if(d.exw){const b=S.data.batches[d.exw],i=b&&S.data.ingredients[b.ing];if(!b||!i)return;const per=toPacks(i,1);Object.assign(WS,{id:'',date:today(),kind:'ing',ref:b.ing,qty:String(per>0?Math.round((+b.qty||0)/per*100)/100:''),reason:'Expired',note:'Expired '+b.exp,q:'',fromBatch:b.id});go('waste')}
     return}
-  const ps=e.target.closest('[data-posa],[data-posx],[data-posxr],[data-posp],[data-posm],[data-poss],[data-posc],[data-posy],[data-posg],[data-posk],[data-posv]');if(ps){const d=ps.dataset;
+  const ps=e.target.closest('[data-posa],[data-posx],[data-posxr],[data-posp],[data-posm],[data-poss],[data-posc],[data-posy],[data-posg],[data-posk],[data-posv],[data-posr]');if(ps){const d=ps.dataset;
+    if(d.posr){const o=((S.data.sales[today()]||{}).orders||[]).find(x=>x.no===+d.posr);if(o)posReceipt(o);return}
     if(ROLE==='view'&&!d.posc&&!d.poss){toast('View only');return}
     if(d.posa)posAct('add',d.posa);else if(d.posx)posAct('extra',d.posx);else if(d.posxr)posAct('xr',d.posxr);else if(d.posp!=null)posAct('plus',d.posp);else if(d.posm!=null)posAct('minus',d.posm);
     else if(d.posc)posAct('cat',d.posc);else if(d.posy)posAct('pay',d.posy);else if(d.posg)posAct('given',d.posg);else if(d.posk)posAct(d.posk);else if(d.posv)posAct('void',d.posv);else if(d.poss!=null)posAct('sel',d.poss);
