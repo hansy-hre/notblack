@@ -158,7 +158,7 @@ tr:hover td{background:color-mix(in srgb,var(--soft) 50%,transparent)}
 .pbtot{display:flex;justify-content:space-between;align-items:baseline;gap:12px;background:var(--ink);color:var(--bg);border-radius:12px;padding:14px 16px;margin-top:16px}.pbtot b{font-size:clamp(24px,4vw,32px)}
 .pbi{display:flex;justify-content:space-between;gap:10px;width:100%;text-align:start;background:transparent;color:var(--ink);border:0;border-top:1px solid var(--line);border-radius:0;padding:10px 4px;font-weight:600}
 .pbi:first-child{border-top:0}
-.k2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.k2{grid-template-columns:repeat(2,minmax(0,1fr))}.k3{grid-template-columns:repeat(3,minmax(0,1fr))}@media(max-width:600px){.k3{grid-template-columns:1fr}}
 .sdr,.ccr,.por{display:grid;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line);font-size:14px}
 .sdr{grid-template-columns:minmax(0,1fr) 110px 80px}.ccr{grid-template-columns:minmax(0,1fr) 80px 120px 90px 90px}.por{grid-template-columns:minmax(0,1fr) 120px 110px 100px}
 .sdr small,.ccr small,.por small{display:block;color:var(--mut);font-size:12px}
@@ -193,6 +193,10 @@ dialog::backdrop{background:rgb(0 0 0/.45)}
 .recl{display:grid;grid-template-columns:minmax(0,1fr) 90px 34px 40px;gap:8px;align-items:center;margin-bottom:8px}
 .recl .u{font-size:13px;color:var(--mut)}
 .recl button{min-height:40px;padding:0;background:transparent;color:var(--ink);border-color:var(--line)}
+dialog.dayd{width:min(720px,94vw);max-height:90vh;overflow:auto;padding:20px}.dayd h3{font-size:14px;margin:18px 0 6px}.dayd .dh{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.drow{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid var(--line);font-size:14px}.drow small{font-weight:400}
+.chit{fill:transparent;cursor:pointer}.chit:hover,.chit:focus{fill:var(--line);opacity:.45;outline:none}
+.dchips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:10px;font-size:13px}.dchips button{min-height:32px;padding:4px 10px;font-size:13px}
 #toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s}
 #toast.on{opacity:1}
 </style>
@@ -203,6 +207,7 @@ dialog::backdrop{background:rgb(0 0 0/.45)}
     <div class="df"><button type="button" id="dlgDel">Delete</button><span class="sp"></span><button type="button" class="ghost" id="dlgC">Cancel</button><button type="submit">Save</button></div>
   </form>
 </dialog>
+<dialog id="dayDlg" class="dayd"><div id="dayB"></div></dialog>
 <div id="toast" role="status"></div>
 
 <script>
@@ -438,10 +443,30 @@ function colChart(labels,series,o={}){
   let g='';for(let v=0;v<=topv+1e-9;v+=stp){const y=pt+ih*(1-v/topv);g+=`<line x1="${pl}" x2="${W}" y1="${y}" y2="${y}" class="cg"/><text x="${pl-6}" y="${y+4}" class="ct" text-anchor="end">${fk(v)}</text>`}
   const ev=n>16?Math.ceil(n/10):1;
   labels.forEach((l,i)=>{const x0=pl+i*gw+(gw-bw*series.length)/2;series.forEach((s,j)=>{const v=s.v[i]||0,h=ih*v/topv;if(v>0)g+=`<rect x="${(x0+j*bw).toFixed(1)}" y="${(pt+ih-h).toFixed(1)}" width="${(bw-1).toFixed(1)}" height="${h.toFixed(1)}" class="c${j}" rx="2"><title>${esc(l)} · ${esc(s.name)}: ${fmt(v)}</title></rect>`});
-    if(i%ev===0)g+=`<text x="${(pl+i*gw+gw/2).toFixed(1)}" y="${H-6}" class="ct" text-anchor="middle">${esc(l)}</text>`});
+    if(i%ev===0)g+=`<text x="${(pl+i*gw+gw/2).toFixed(1)}" y="${H-6}" class="ct" text-anchor="middle">${esc(l)}</text>`;
+    if(o.keys&&o.keys[i]&&series.some(s=>(s.v[i]||0)>0))g+=`<rect x="${(pl+i*gw).toFixed(1)}" y="${pt}" width="${gw.toFixed(1)}" height="${H-pt}" class="chit" data-dday="${esc(o.keys[i])}" tabindex="0" role="button" aria-label="Details for ${esc(o.keys[i])}"><title>${esc(o.keys[i])} — tap for details</title></rect>`});
   return (series.length>1?`<div class="lg">${series.map((s,j)=>`<span><i class="c${j}"></i>${esc(s.name)}</span>`).join('')}</div>`:'')+`<svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="${esc(o.aria||'Chart')}">${g}</svg>`;
 }
 function topDrinks(sl){const by={};sl.forEach(s=>(s.lines||[]).forEach(l=>{const m=S.data.menu[l.menu];if(isAddon(m||{}))return;const k=l.menu||l.name;(by[k]=by[k]||{name:(m&&m.name)||l.name,q:0,rev:0});by[k].q+=+l.qty||0;by[k].rev+=(+l.qty||0)*(+l.price||0)}));return Object.values(by).sort((a,b)=>b.q-a.q)}
+const dayLab=(d,short)=>new Date(d+'T12:00:00').toLocaleDateString('en-US',short?{weekday:'short',day:'numeric',month:'short'}:{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+function dayShow(d){
+  const s=S.data.sales[d]||null,lines=((s&&s.lines)||[]).slice().sort((a,b)=>b.qty*b.price-a.qty*a.price);
+  const ex=list('expenses').filter(e=>e.date===d),ba=list('barista').filter(e=>e.date===d&&+e.out),wa=list('waste').filter(w=>w.date===d),sh=list('shifts').filter(x=>x.date===d);
+  const rev=s?+s.revenue||0:0,cost=s?+s.cost||0:0,gp=s?+s.gp||0:0,cups=s?+s.cups||0:0,exT=sum(ex,'amount')+sum(ba,'out'),wT=wa.reduce((a,w)=>a+wasteCost(w),0);
+  const cash=s&&s.cash!==''&&s.cash!=null?+s.cash:null,card=s&&s.card!==''&&s.card!=null?+s.card:null;
+  const prev=list('sales').map(x=>x.date).filter(x=>x<d).sort().pop(),next=list('sales').map(x=>x.date).filter(x=>x>d).sort()[0];
+  const T=(h,rows)=>rows.length?`<h3>${h}</h3>`+rows.join(''):'';
+  $('#dayB').innerHTML=`<div class="dh"><div><h2 style="margin:0">${esc(dayLab(d))}</h2><span class="mut">${esc(d)}${s?'':' · no sales recorded'}</span></div><button type="button" class="ghost" data-dclose aria-label="Close">✕</button></div>
+  <div class="kpis k3" style="margin:12px 0">${kpi('Sales',money(rev),cups+' drink(s)')}${kpi('Gross profit',money(gp),rev?pct(gp/rev)+' of sales':'')}${kpi('Spent that day',money(exT),ex.length+ba.length+' item(s)')}</div>
+  ${s?`<div class="drow"><span>Cash</span><b>${cash==null?'—':fmt(cash,2)}</b></div><div class="drow"><span>Card / InstaPay</span><b>${card==null?'—':fmt(card,2)}</b></div>${cash!=null||card!=null?`<div class="drow"><span>Cash + card vs sales</span><b class="${Math.abs((cash||0)+(card||0)-rev)>0.5?'bad':''}">${fmt((cash||0)+(card||0)-rev,2)}</b></div>`:''}<div class="drow"><span>Ingredient cost</span><b>${fmt(cost,2)}</b></div>`:''}
+  ${lines.length?`<h3>Items sold</h3><div class="tw"><table><thead><tr><th>Item</th><th class="n">Qty</th><th class="n">Price</th><th class="n">Total</th></tr></thead><tbody>${lines.map(l=>`<tr><td>${esc((S.data.menu[l.menu]||{}).name||l.name)}</td><td class="n">${fmt(l.qty)}</td><td class="n">${fmt(l.price,2)}</td><td class="n">${fmt(l.qty*l.price,2)}</td></tr>`).join('')}</tbody></table></div>`:''}
+  ${T('Expenses that day',ex.map(e=>`<div class="drow"><span>${esc(e.desc||e.category||'Expense')}<small class="mut"> · ${esc(e.category||'')}${e.pay?' · '+esc(e.pay):''}</small></span><b>${fmt(e.amount,2)}</b></div>`).concat(ba.map(b=>`<div class="drow"><span>${esc(b.desc||b.item||'Drawer purchase')}<small class="mut"> · from the drawer</small></span><b>${fmt(b.out,2)}</b></div>`)))}
+  ${T('Waste',wa.map(w=>`<div class="drow"><span>${esc(wName(w))} × ${fmt(w.qty)}<small class="mut"> · ${esc(w.reason||'')}</small></span><b>${fmt(wasteCost(w),2)}</b></div>`))}${wa.length?`<div class="drow"><span>Waste total</span><b>${fmt(wT,2)}</b></div>`:''}
+  ${T('Shift close',sh.map(x=>{const df=(+x.counted||0)-expShift(x);return `<div class="drow"><span>${esc(x.shift||'Shift')}${x.barista?' · '+esc(x.barista):''}</span><b class="${df<-0.5?'bad':''}">${df<-0.5?'short '+fmt(-df,2):df>0.5?'over '+fmt(df,2):'balanced'}</b></div>`}))}
+  ${s&&s.note?`<h3>Note</h3><p>${esc(s.note)}</p>`:''}
+  <div class="tools" style="margin-top:16px"><button type="button" data-dopen="${d}">Open in Daily sales</button>${prev?`<button type="button" class="ghost" data-dday="${prev}">‹ ${esc(dayLab(prev,1))}</button>`:''}${next?`<button type="button" class="ghost" data-dday="${next}">${esc(dayLab(next,1))} ›</button>`:''}</div>`;
+  const g=$('#dayDlg');if(!g.open)g.showModal();g.scrollTop=0;
+}
 function dashCharts(){
   const y=+(S.month||curM()).slice(0,4),ms=Array.from({length:12},(_,i)=>y+'-'+pad(i+1));
   const bym=(c,k)=>ms.map(m=>sum(list(c).filter(x=>String(x.date||'').startsWith(m)),k));
@@ -449,7 +474,8 @@ function dashCharts(){
   const ch1=colChart(ms.map(m=>mLab(m).slice(0,3)),[{name:'Sales',v:sales},{name:'Expenses',v:exps}],{aria:'Sales and expenses by month',empty:'No sales or expenses in '+y+' yet.'});
   let ch2='';if(S.month){const [yy,mm]=S.month.split('-').map(Number),nd=new Date(yy,mm,0).getDate(),ds=Array.from({length:nd},(_,i)=>S.month+'-'+pad(i+1)),sv=ds.map(d=>+((S.data.sales[d]||{}).revenue)||0);
     const dx=ds.map(d=>sum(list('expenses').filter(e=>e.date===d),'amount')+sum(list('barista').filter(e=>e.date===d),'out'));
-    ch2=colChart(ds.map(d=>String(+d.slice(8))),[{name:'Sales',v:sv},{name:'Expenses',v:dx}],{w:1180,h:240,aria:'Daily sales and expenses',empty:'Nothing recorded in '+monthLabel()+' yet.'})}
+    ch2=colChart(ds.map(d=>String(+d.slice(8))),[{name:'Sales',v:sv},{name:'Expenses',v:dx}],{w:1180,h:240,keys:ds,aria:'Daily sales and expenses',empty:'Nothing recorded in '+monthLabel()+' yet.'});
+    const sd=ds.filter(d=>S.data.sales[d]);if(sd.length)ch2+=`<div class="dchips"><span class="mut">Days with sales — tap one for details:</span>${sd.map(d=>`<button type="button" class="ghost" data-dday="${d}">${esc(dayLab(d,1))} · ${fmt((S.data.sales[d]||{}).revenue)}</button>`).join('')}</div>`}
   const td=topDrinks(inM(list('sales'))).slice(0,8),mq=Math.max(1,...td.map(t=>t.q));
   const top8=td.length?td.map((t,i)=>`<div class="bar" style="grid-template-columns:minmax(0,10em) minmax(0,1fr) minmax(0,8em)"><span><b>${i+1}.</b> ${esc(t.name)}</span><div class="t"><div style="width:${(t.q/mq*100).toFixed(1)}%"></div></div><span class="n">${fmt(t.q)} sold<br><small class="mut">${fmt(t.rev)} ${esc(C())}</small></span></div>`).join(''):'<p class="empty">Shows once you record daily sales.</p>';
   return `<div class="grid2"><div class="card"><h2>Sales vs expenses · ${y}</h2>${ch1}<p class="mut" style="font-size:12px;margin:6px 0 0">Expenses = expenses + drawer purchases (pre-opening not included).</p></div><div class="card"><h2>Best-selling drinks · ${esc(monthLabel())}</h2>${top8}</div></div>`+
@@ -1407,6 +1433,8 @@ function filter(v){v=v.trim().toLowerCase();document.querySelectorAll('#view tr[
 function go(t){if(!VIEWS[t])t='dashboard';S.tab=t;S.built='';S.dayView='';if(location.hash.slice(1)!==t)history.replaceState(null,'','#'+t);render();window.scrollTo(0,0)}
 
 $('#tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b)go(b.dataset.tab)});
+$('#dayDlg').addEventListener('click',e=>{const g=$('#dayDlg');if(e.target===g){g.close();return}const dd=e.target.closest('[data-dday],[data-dopen],[data-dclose]');if(!dd)return;if(dd.dataset.dday)dayShow(dd.dataset.dday);else{g.close();if(dd.dataset.dopen){sdLoad(dd.dataset.dopen);go('daily-sales')}}});
+$('#view').addEventListener('keydown',e=>{if(e.target.classList&&e.target.classList.contains('chit')&&(e.key==='Enter'||e.key===' ')){e.preventDefault();dayShow(e.target.dataset.dday)}});
 function pbField(t){const m={pbName:'name',pbCat:'category',pbP:'p',pbMode:'pmode',pbFix:'fix',pbUnits:'units',pbMethod:'method'};if(m[t.id]){PB[m[t.id]]=t.value;pbCalc();return}if(t.dataset.pl!=null){PB.lines[+t.dataset.pl][t.dataset.pk]=t.value;pbCalc()}}
 $('#view').addEventListener('keydown',e=>{if(e.target.id==='sdQ'&&e.key==='Enter'){e.preventDefault();const r=[...document.querySelectorAll('#sdEd [data-n]')].find(x=>!x.hidden&&!x.closest('.sdg').hidden);const i=r&&r.querySelector('input');if(i){i.focus();i.select()}}});
 $('#view').addEventListener('input',e=>{const wi={wQ:'q',wQty:'qty',wNote:'note',wDate:'date'}[e.target.id];if(wi){WS[wi]=e.target.value;if(wi==='q')wPickDraw();else wCalc();return}
@@ -1432,6 +1460,7 @@ $('#view').addEventListener('click',e=>{
     else if(d.wdel){if(ROLE==='view'){toast('View only');return}if(wDelArm!==d.wdel){wDelArm=d.wdel;wStats();return}const w=S.data.waste[d.wdel];wDelArm='';if(w){const u=w.usage||{},n={};Object.keys(u).forEach(k=>n[k]=-u[k]);del('waste',d.wdel);applyStock(n);if(WS.id===d.wdel)wAct('cancel');toast('Deleted — stock put back')}}
     return}
   const pk=e.target.closest('[data-popick],[data-porm],[data-poload]');if(pk){if(pk.dataset.popick){poAddIng(pk.dataset.popick,1);PO.q='';const q=$('#poQ');if(q){q.value='';q.focus()}poPickDraw();poLinesDraw();poCalc()}else if(pk.dataset.porm!=null){PO.lines.splice(+pk.dataset.porm,1);poLinesDraw();poCalc()}else{poLoad(pk.dataset.poload);poDraw();poSide();window.scrollTo(0,0)}return}
+  const dd=e.target.closest('[data-dday],[data-dopen],[data-dclose]');if(dd){if(dd.dataset.dday)dayShow(dd.dataset.dday);else{$('#dayDlg').close();if(dd.dataset.dopen){sdLoad(dd.dataset.dopen);go('daily-sales')}}return}
   const sx=e.target.closest('[data-sx]');if(sx){const id=sx.dataset.sx,v=Math.max(0,(+SD.q[id]||0)+(+sx.dataset.d));SD.q[id]=v?String(v):'';const x=document.getElementById('sq_'+id);if(x)x.value=SD.q[id];sdCalc();return}
   const lx=e.target.closest('[data-sd],[data-sdday],[data-cca],[data-poa]');
   if(lx){if(lx.dataset.sd)sdAct(lx.dataset.sd);else if(lx.dataset.sdday){sdLoad(lx.dataset.sdday);sdDraw();window.scrollTo(0,0)}else if(lx.dataset.cca)ccAct(lx.dataset.cca);else poAct(lx.dataset.poa,lx);return}
