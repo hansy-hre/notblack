@@ -72,6 +72,8 @@ body.ro [data-oha],body.ro [data-ohrm]{display:none!important}
 .stp{display:flex;align-items:center;gap:4px;flex:none}.pb .stp input{width:48px;min-width:48px;text-align:center;padding:6px 2px;min-height:36px}.stp button{flex:none;min-height:36px;width:34px;min-width:34px;padding:0;background:transparent;color:var(--ink);border-color:var(--line)}
 .pbgh,.mih{font-size:12px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.04em;padding:12px 4px 4px}.mih{padding:12px 16px 6px;border-top:1px solid var(--line);background:var(--soft)}.mih:first-child{border-top:0}
 .pbgh+.pbi{border-top:0}
+.seg2{display:flex;gap:6px}.seg2 button{flex:1;min-height:44px}.wpick{margin-top:6px;max-height:300px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:0 8px}.wsel{display:flex;justify-content:space-between;align-items:center;gap:10px;border:1px solid var(--ink);border-radius:10px;padding:10px 12px;background:var(--soft)}.wsel small{display:block;color:var(--mut);font-size:12px}.wsel b{font-size:17px}
+.wr button{min-height:38px}.wact{display:flex;gap:6px;justify-content:flex-end}
 .login{max-width:420px;margin:40px auto}.login form{display:flex;gap:10px;margin-top:14px}.login input{flex:1;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:10px 12px;font-size:18px;color:var(--ink);letter-spacing:.1em}
 .alltime{display:flex;flex-wrap:wrap;gap:8px 28px;align-items:baseline;margin-bottom:16px}
 .alltime b{font-size:clamp(30px,5vw,44px);letter-spacing:-.02em;line-height:1}
@@ -310,7 +312,9 @@ function menuAll(){
   }
   return a;
 }
-const wasteCost=w=>{const cb=costBase(ing(w.ing));return cb==null?0:cb*(+w.qty||0)};
+const wasteCost=w=>{if(w.menu){const m=S.data.menu[w.menu];return m?(calc(m).cost||0)*(+w.qty||0):0}const cb=costBase(ing(w.ing));return cb==null?0:cb*(+w.qty||0)};
+const wName=w=>{if(w.menu){const m=S.data.menu[w.menu];return m?m.name:'(deleted item)'}const i=ing(w.ing);return i?i.name:'(deleted ingredient)'};
+const wQty=w=>w.menu?fmt(w.qty)+' ×':fmt(w.qty,1)+' '+baseU(ing(w.ing));
 
 /* ---------- form specs ---------- */
 const PAY=['','Cash','Card','Bank transfer','InstaPay','Wallet'];
@@ -616,16 +620,59 @@ function whatIf(){
   $('#wiOut').innerHTML=`<div class="kpis" style="margin:14px 0 0">${kpi('Price incl. VAT',money(p))}${kpi(m.ohOn?'Net profit / unit':'Profit / unit',money(pr))}${kpi('Ingredients %',net?pct(m.cost/net):'—')}</div>`+(m.units?`<p class="mut" style="margin:6px 0 0">At ${fmt(m.units)} units a month: ${fmt(pr*m.units)} ${esc(C())} ${m.ohOn?'net':'gross'} profit.</p>`:'');
 }
 
-function vWaste(){
-  const a=byDate(inM(list('waste')),-1),tot=a.reduce((s,w)=>s+wasteCost(w),0);
-  const by={};a.forEach(w=>{by[w.reason||'Other']=(by[w.reason||'Other']||0)+wasteCost(w)});
-  return top('Waste',esc(monthLabel())+' · what was thrown away and what it cost',search('Search')+addBtn('waste','Add waste'))+
-  `<div class="kpis">${kpi('Waste cost',money(tot))}${kpi('Entries',a.length)}</div>`+
-  (a.length?`<div class="card" style="margin-bottom:16px"><h2>By reason</h2>${bars(Object.entries(by).sort((x,y)=>y[1]-x[1]))}</div>`:'')+
-  table([{h:'Date',f:r=>dt(r.date)},{h:'Ingredient',f:r=>{const i=ing(r.ing);return i?esc(i.name):'<span class="mut">(deleted)</span>'},s:r=>(ing(r.ing)||{}).name},
-    {h:'Quantity',n:1,f:r=>fmt(r.qty,1)+' '+esc(baseU(ing(r.ing)))},{h:'Reason',f:r=>esc(r.reason),s:r=>r.reason},{h:'Cost',n:1,f:r=>fmt(wasteCost(r),2)},{h:'Note',f:r=>esc(r.note)}],a,'waste','No waste logged this month.');
+const WR=['Spilled','Remake / wrong order','Expired','Quality','Staff drink','Calibration / testing','Broken','Other'];
+const WS={id:'',date:'',kind:'menu',ref:'',qty:'1',reason:'Spilled',who:'',note:'',q:''};let wDelArm='';
+function vWaste(){if(!WS.date)WS.date=today();return top('Waste',esc(monthLabel())+' · what was thrown away, why, and what it cost',printBtn)+'<div id="wKpi"></div><div class="pbg"><div class="card pb" id="wEd"></div><div class="card pb" id="wSide"></div></div><div id="wList" style="margin-top:16px"></div>'}
+function wUsage(kind,ref,qty){if(kind==='menu')return usageOf([{menu:ref,qty:+qty||0}]);const i=S.data.ingredients[ref];return i?{[ref]:toPacks(i,+qty||0)}:{}}
+function wDraw(){
+  const e=$('#wEd');if(!e)return;const st=activeStaff();
+  e.innerHTML=`<h2>${WS.id?'Edit waste entry':'Log waste'}</h2>
+  <div class="pbh"><label>Date<input type="date" id="wDate" value="${esc(WS.date)}"></label><label>What was wasted<span class="seg2"><button type="button" class="${WS.kind==='menu'?'':'ghost'}" data-wk="menu">A drink / item</button><button type="button" class="${WS.kind==='ing'?'':'ghost'}" data-wk="ing">An ingredient</button></span></label></div>
+  <div id="wSelBox" style="margin-top:12px"></div>
+  <div class="pbh" style="margin-top:12px"><label id="wQtyL">${WS.kind==='menu'?'How many':'Quantity'}${inp('wQty',WS.qty,'1')}</label><label>Who (optional)<select id="wWho">${opt([['','—'],...st.map(s=>[s.name,s.name])],WS.who)}</select></label></div>
+  <h2 style="margin:16px 0 8px;font-size:15px">Why</h2><div class="chips wr">${WR.map(r=>`<button type="button" class="${WS.reason===r?'':'ghost'}" data-wr="${esc(r)}">${esc(r)}</button>`).join('')}</div>
+  <label style="margin-top:10px">Note (optional)<input id="wNote" value="${esc(WS.note)}" placeholder="e.g. milk left out overnight"></label>
+  <div class="pbtot"><span>Cost of this waste</span><b id="wCost">0</b></div>
+  <div class="tools" style="margin-top:14px"><button type="button" data-wa="save">${WS.id?'Save changes':'Save — take out of stock'}</button>${WS.id?'<button type="button" class="ghost" data-wa="cancel">Cancel</button>':''}</div>
+  <p class="sample">Saving takes it out of stock — a drink takes out every ingredient in its recipe. Deleting an entry puts the stock back.</p>`;
+  wSelDraw();wCalc();
 }
-
+function wSelDraw(){
+  const e=$('#wSelBox');if(!e)return;
+  if(WS.ref&&!WS.q){const nm=WS.kind==='menu'?(S.data.menu[WS.ref]||{}).name:(ing(WS.ref)||{}).name;e.innerHTML=`<div class="wsel"><span><small>${WS.kind==='menu'?'Item':'Ingredient'}</small><b>${esc(nm||'—')}</b></span><button type="button" class="ghost" data-wa="change">Change</button></div>`;return}
+  e.innerHTML=`<input type="search" id="wQ" value="${esc(WS.q)}" placeholder="${WS.kind==='menu'?'Search the menu — type the first letters':'Search ingredients — type the first letters'}" autocomplete="off" aria-label="Search"><div id="wPick" class="wpick"></div>`;wPickDraw();
+}
+function wPickDraw(){
+  const e=$('#wPick');if(!e)return;const q=WS.q.trim().toLowerCase(),m=n=>!q||String(n).toLowerCase().split(/[\s(]+/).some(w=>w.startsWith(q));
+  const src=WS.kind==='menu'?menuAll().map(x=>[x.id,x.name,x.category]):list('ingredients').sort(byCatName).map(x=>[x.id,x.name,x.category]);
+  const hits=src.filter(x=>m(x[1])).slice(0,q?10:6);
+  e.innerHTML=hits.length?hits.map(([id,n,c])=>`<button type="button" class="pbi" data-wp="${esc(id)}"><span>${esc(n)}<small>${esc(c||'')}</small></span></button>`).join('')+(q?'':'<p class="mut" style="font-size:12px;margin:6px 4px 0">Type to find more…</p>'):'<p class="mut">Nothing matches.</p>';
+}
+function wCalc(){const c=$('#wCost');if(!c)return;const v=WS.ref?wasteCost(WS.kind==='menu'?{menu:WS.ref,qty:WS.qty}:{ing:WS.ref,qty:WS.qty}):0;c.textContent=fmt(v,2)+' '+C();const u=$('#wQtyL');if(u&&WS.kind==='ing'&&WS.ref)u.firstChild.textContent='Quantity ('+baseU(ing(WS.ref))+')'}
+function wAct(a,b){
+  if(a==='change'){WS.ref='';WS.q='';wSelDraw();const q=$('#wQ');if(q)q.focus();return}
+  if(a==='cancel'){Object.assign(WS,{id:'',ref:'',qty:'1',note:'',who:'',q:''});wDraw();return}
+  if(a==='save'){
+    if(!WS.ref){toast('Choose what was wasted');return}const q=+WS.qty;if(!(q>0)){toast('Type how many');return}
+    const mo=String(WS.date).slice(0,7);if(isClosed(mo)&&!confirm(mLab(mo)+' is closed. Save waste to a closed month anyway?'))return;
+    const id=WS.id||uid(),old=WS.id?S.data.waste[WS.id]:null,nu=wUsage(WS.kind,WS.ref,q),ou=(old&&old.usage)||{},d={};
+    new Set([...Object.keys(nu),...Object.keys(ou)]).forEach(k=>d[k]=(nu[k]||0)-(ou[k]||0));
+    const doc={...(old||{created:Date.now()}),date:WS.date||today(),kind:WS.kind,menu:WS.kind==='menu'?WS.ref:'',ing:WS.kind==='ing'?WS.ref:'',qty:q,reason:WS.reason,who:WS.who,note:WS.note.trim(),usage:nu};
+    doc.cost=Math.round(wasteCost(doc)*100)/100;
+    put('waste',id,doc);applyStock(d);Object.assign(WS,{id:'',ref:'',qty:WS.kind==='menu'?'1':'',note:'',q:''});wDraw();wStats();toast(old?'Updated — stock corrected':'Saved — taken out of stock')}
+}
+function wStats(){
+  const a=byDate(inM(list('waste')),-1),tot=a.reduce((s,w)=>s+wasteCost(w),0),net=sum(inM(list('sales')),'revenue')/(1+VAT()),p=net?tot/net:NaN,tg=+set().wasteTarget||2;
+  let prev=NaN;if(S.month){const [y,m]=S.month.split('-').map(Number),pm=ym(new Date(y,m-2,1));prev=list('waste').filter(w=>String(w.date).startsWith(pm)).reduce((s,w)=>s+wasteCost(w),0)}
+  const by={},it={};a.forEach(w=>{const c=wasteCost(w);by[w.reason||'Other']=(by[w.reason||'Other']||0)+c;it[wName(w)]=(it[wName(w)]||0)+c});const topI=Object.entries(it).sort((x,y)=>y[1]-x[1]);
+  const k=$('#wKpi');if(k)k.innerHTML=`<div class="kpis">${kpi('Waste cost',money(tot),a.length+' entr'+(a.length===1?'y':'ies'))}${kpi('Waste % of sales',isFinite(p)?pct(p):'—',isFinite(p)?(p<=tg/100?'<span class="ok">within your '+fmt(tg)+'% target</span>':'<span class="bad">above your '+fmt(tg)+'% target</span>'):'shows once you record sales')}${S.month?kpi('vs last month',isFinite(prev)?(tot-prev>=0?'+':'−')+fmt(Math.abs(tot-prev)):'—',isFinite(prev)?'last month '+fmt(prev)+' '+esc(C()):''):''}${kpi('Most wasted',topI.length?esc(topI[0][0]):'—',topI.length?fmt(topI[0][1])+' '+esc(C()):'')}</div>`;
+  const s=$('#wSide');if(s)s.innerHTML=`<h2>Why it was wasted</h2>${bars(Object.entries(by).sort((x,y)=>y[1]-x[1]))}<h2 style="margin-top:18px">What was wasted most</h2>${bars(topI.slice(0,6))}
+    <label style="margin-top:16px;display:flex;flex-direction:column;gap:5px;font-size:13px;color:var(--mut)">Target — keep waste under (% of sales)${inp('wTarget',set().wasteTarget??'','2')}</label>`;
+  const l=$('#wList');if(!l)return;
+  let ch='';if(S.month&&a.length){const [y,m]=S.month.split('-').map(Number),nd=new Date(y,m,0).getDate(),ds=Array.from({length:nd},(_,i)=>S.month+'-'+pad(i+1));ch=`<div class="card" style="margin-bottom:16px"><h2>Day by day</h2>${colChart(ds.map(d=>String(+d.slice(8))),[{name:'Waste',v:ds.map(d=>a.filter(w=>w.date===d).reduce((s,w)=>s+wasteCost(w),0))}],{w:1180,h:200,aria:'Waste by day'})}</div>`}
+  l.innerHTML=ch+table([{h:'Date',f:r=>dt(r.date)},{h:'What',f:r=>`<b>${esc(wName(r))}</b><br><small class="mut">${r.menu?'Drink / item':'Ingredient'}</small>`,s:r=>wName(r)},{h:'Qty',n:1,f:r=>esc(wQty(r))},{h:'Why',f:r=>esc(r.reason||''),s:r=>r.reason},{h:'Who',f:r=>esc(r.who||'')},{h:'Cost',n:1,f:r=>fmt(wasteCost(r),2)},{h:'Note',f:r=>esc(r.note||'')},
+    {h:'',f:r=>`<span class="wact"><button class="ed" data-wedit="${esc(r.id)}">Edit</button><button class="ed" data-wdel="${esc(r.id)}" style="color:var(--bad);border-color:var(--bad)">${wDelArm===r.id?'Tap again':'Delete'}</button></span>`}],a,'','No waste logged this month — that’s good.');
+}
 function vSet(){
   const s=set();
   const f=(k,l,t)=>`<label class="${t==='area'?'wide':''}">${esc(l)}${t==='area'?`<textarea id="s_${k}" rows="2">${esc(s[k])}</textarea>`:`<input id="s_${k}" ${t==='number'?'type="number" step="any" inputmode="decimal"':t==='date'?'type="date"':''} value="${esc(s[k])}">`}</label>`;
@@ -659,7 +706,7 @@ function vReport(){
   sec('Pre-opening',sa,table([{h:'Date',f:r=>dt(r.date)},{h:'Item',f:r=>esc(r.item)},{h:'Category',f:r=>esc(r.category)},{h:'Status',f:r=>esc(r.status)},{h:'Budget',n:1,f:r=>fmt(r.budget,2)},{h:'Spent',n:1,f:r=>fmt(r.actual,2)},{h:'Notes',f:r=>esc(r.notes)}],su,'setup','No pre-opening items dated in this month.'))+
   sec('Expenses',fixed+op,table([{h:'Date',f:r=>dt(r.date)},{h:'Type',f:r=>esc(r.type)},{h:'Category',f:r=>esc(r.category)},{h:'Description',f:r=>esc(r.desc)},{h:'Amount',n:1,f:r=>fmt(r.amount,2)},{h:'Payment',f:r=>esc(r.pay)},{h:'Notes',f:r=>esc(r.notes)}],ex,'expenses','No expenses in this month.'))+
   sec('Bought from the drawer',bOut,table([{h:'Date',f:r=>dt(r.date)},{h:'Category',f:r=>esc(r.category)},{h:'What',f:r=>esc(r.note)},{h:'Paid',n:1,f:r=>+r.out?fmt(r.out,2):''},{h:'Cash added',n:1,f:r=>+r.in?fmt(r.in,2):''}],ba,'barista','Nothing bought from the drawer.'))+
-  sec('Waste',w,table([{h:'Date',f:r=>dt(r.date)},{h:'Ingredient',f:r=>esc((ing(r.ing)||{}).name)},{h:'Qty',n:1,f:r=>fmt(r.qty,1)+' '+esc(baseU(ing(r.ing)))},{h:'Reason',f:r=>esc(r.reason)},{h:'Cost',n:1,f:r=>fmt(wasteCost(r),2)}],wa,'waste','No waste logged.'));
+  sec('Waste',w,table([{h:'Date',f:r=>dt(r.date)},{h:'What',f:r=>esc(wName(r))},{h:'Qty',n:1,f:r=>esc(wQty(r))},{h:'Reason',f:r=>esc(r.reason)},{h:'Cost',n:1,f:r=>fmt(wasteCost(r),2)}],wa,'','No waste logged.'));
 }
 function reportText(){
   const ex=inM(list('expenses')),su=inM(list('setup')),ba=inM(list('barista')),ki=inM(list('kitchen'));
@@ -928,7 +975,7 @@ function vDay(d){
   table([{h:'Category',f:x=>x.category?esc(x.category):'<span class="mut">—</span>'},{h:'What',f:x=>esc(x.note)},{h:'Paid',n:1,f:x=>+x.out?fmt(x.out,2):''},{h:'Cash added',n:1,f:x=>+x.in?fmt(x.in,2):''}],r.dr,'barista','Nothing bought from the drawer this day.')+
   hd('Shift close',addB('shifts','Close a shift'))+
   table([{h:'Shift',f:x=>esc(x.shift)},{h:'Barista',f:x=>esc(x.barista)},{h:'Opening',n:1,f:x=>fmt(x.opening,2)},{h:'Cash sales',n:1,f:x=>fmt(x.cashSales,2)},{h:'Paid out',n:1,f:x=>fmt(x.paidOut,2)},{h:'Expected',n:1,f:x=>fmt(expShift(x),2)},{h:'Counted',n:1,f:x=>fmt(x.counted,2)},{h:'Difference',n:1,f:x=>diffPill((+x.counted||0)-expShift(x))},{h:'Note',f:x=>esc(x.note)}],r.sh,'shifts','No shift closed this day.')+
-  (r.wa.length?hd('Waste')+table([{h:'Ingredient',f:x=>esc((ing(x.ing)||{}).name)},{h:'Qty',n:1,f:x=>fmt(x.qty,1)+' '+esc(baseU(ing(x.ing)))},{h:'Reason',f:x=>esc(x.reason)},{h:'Cost',n:1,f:x=>fmt(wasteCost(x),2)}],r.wa,'waste'):'')+
+  (r.wa.length?hd('Waste')+table([{h:'What',f:x=>esc(wName(x))},{h:'Qty',n:1,f:x=>esc(wQty(x))},{h:'Reason',f:x=>esc(x.reason)},{h:'Cost',n:1,f:x=>fmt(wasteCost(x),2)}],r.wa,''):'')+
   (r.ex.length?hd('Other expenses paid this day')+table([{h:'Category',f:x=>esc(x.category)},{h:'Description',f:x=>esc(x.desc)},{h:'Amount',n:1,f:x=>fmt(x.amount,2)}],r.ex,'expenses'):'')+
   '<p class="sample">Expected cash = opening cash + cash sales − cash paid out of the drawer.</p>';
 }
@@ -1032,6 +1079,7 @@ const LIVE={
   pricing:{ed:'#pbEd',init(){if(PB.id&&!S.data.menu[PB.id])pbLoad('');pbDraw();pbListDraw()},refresh(){pbListDraw();pbCalc()}},
   'daily-sales':{ed:'#sdEd',init(){sdDraw();sdMonthDraw()},refresh(){sdCalc();sdMonthDraw()}},
   'stock-count':{ed:'#ccEd',init(){ccDraw();ccHist()},refresh(){ccCalc();ccHist()}},
+  waste:{ed:'#wEd',init(){wDraw();wStats()},refresh(){wStats()}},
   'purchase-order':{ed:'#poEd',init(){poDraw()},refresh(){poDraw()}},
   'break-even':{ed:'#beEd',init(){beDraw()},refresh(){beCalc()}},
   staff:{ed:'#pyEd',init(){pyDraw()},refresh(){pyDraw()}},
@@ -1270,15 +1318,27 @@ function go(t){if(!VIEWS[t])t='dashboard';S.tab=t;S.built='';S.dayView='';if(loc
 $('#tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b)go(b.dataset.tab)});
 function pbField(t){const m={pbName:'name',pbCat:'category',pbP:'p',pbMode:'pmode',pbFix:'fix',pbUnits:'units',pbMethod:'method'};if(m[t.id]){PB[m[t.id]]=t.value;pbCalc();return}if(t.dataset.pl!=null){PB.lines[+t.dataset.pl][t.dataset.pk]=t.value;pbCalc()}}
 $('#view').addEventListener('keydown',e=>{if(e.target.id==='sdQ'&&e.key==='Enter'){e.preventDefault();const r=[...document.querySelectorAll('#sdEd [data-n]')].find(x=>!x.hidden&&!x.closest('.sdg').hidden);const i=r&&r.querySelector('input');if(i){i.focus();i.select()}}});
-$('#view').addEventListener('input',e=>{if(e.target.id==='pbQ'){const q=e.target.value.trim().toLowerCase(),vis={};document.querySelectorAll('#pbList [data-pbload]').forEach(b=>{const ok=!q||b.dataset.n.split(/[\s(]+/).some(w=>w.startsWith(q));b.hidden=!ok;if(ok)vis[b.dataset.g]=1});document.querySelectorAll('#pbList [data-gh]').forEach(h=>h.hidden=!vis[h.dataset.gh]);return}
+$('#view').addEventListener('input',e=>{const wi={wQ:'q',wQty:'qty',wNote:'note',wDate:'date'}[e.target.id];if(wi){WS[wi]=e.target.value;if(wi==='q')wPickDraw();else wCalc();return}
+  if(e.target.id==='pbQ'){const q=e.target.value.trim().toLowerCase(),vis={};document.querySelectorAll('#pbList [data-pbload]').forEach(b=>{const ok=!q||b.dataset.n.split(/[\s(]+/).some(w=>w.startsWith(q));b.hidden=!ok;if(ok)vis[b.dataset.g]=1});document.querySelectorAll('#pbList [data-gh]').forEach(h=>h.hidden=!vis[h.dataset.gh]);return}
   if(e.target.id==='sdQ'){sdFilter(e.target.value);return}if(e.target.id==='q')filter(e.target.value);if(e.target.id==='wi')whatIf();pbField(e.target);liveField(e.target)});
 $('#view').addEventListener('change',e=>{if(e.target.id==='cardSel'){S.cardId=e.target.value;render()}pbField(e.target);liveField(e.target);ohField(e.target);
   if(e.target.id==='sdDate'&&e.target.value){sdLoad(e.target.value);sdDraw()}
+  if(e.target.id==='wWho')WS.who=e.target.value;
+  if(e.target.id==='wTarget')put('settings','main',{...(S.data.settings.main||{}),wasteTarget:e.target.value===''?'':+e.target.value});
   if(BEK.includes(e.target.id)){put('settings','main',{...(S.data.settings.main||{}),[e.target.id]:e.target.value===''?'':+e.target.value})}});
 $('#view').addEventListener('click',e=>{
   const tb=e.target.closest('.subnav [data-tab]');if(tb){go(tb.dataset.tab);return}
   const py=e.target.closest('[data-pya]');if(py){pyAct(py.dataset.pya);return}
   const oh=e.target.closest('[data-oha],[data-ohrm]');if(oh){if(oh.dataset.oha)ohAct('add');else ohAct('rm',+oh.dataset.ohrm);return}
+  const wb=e.target.closest('[data-wk],[data-wp],[data-wr],[data-wa],[data-wedit],[data-wdel]');
+  if(wb){const d=wb.dataset;
+    if(d.wk){if(WS.kind!==d.wk){WS.kind=d.wk;WS.ref='';WS.q='';WS.qty=d.wk==='menu'?'1':''}wDraw()}
+    else if(d.wp){WS.ref=d.wp;WS.q='';wSelDraw();wCalc();const q=$('#wQty');if(q){q.focus();q.select()}}
+    else if(d.wr){WS.reason=d.wr;document.querySelectorAll('[data-wr]').forEach(x=>x.className=x.dataset.wr===WS.reason?'':'ghost')}
+    else if(d.wa)wAct(d.wa,wb);
+    else if(d.wedit){const w=S.data.waste[d.wedit];if(w){Object.assign(WS,{id:d.wedit,date:w.date,kind:w.menu?'menu':'ing',ref:w.menu||w.ing,qty:String(w.qty),reason:w.reason||'Other',who:w.who||'',note:w.note||'',q:''});wDraw();window.scrollTo(0,0)}}
+    else if(d.wdel){if(ROLE==='view'){toast('View only');return}if(wDelArm!==d.wdel){wDelArm=d.wdel;wStats();return}const w=S.data.waste[d.wdel];wDelArm='';if(w){const u=w.usage||{},n={};Object.keys(u).forEach(k=>n[k]=-u[k]);del('waste',d.wdel);applyStock(n);if(WS.id===d.wdel)wAct('cancel');toast('Deleted — stock put back')}}
+    return}
   const sx=e.target.closest('[data-sx]');if(sx){const id=sx.dataset.sx,v=Math.max(0,(+SD.q[id]||0)+(+sx.dataset.d));SD.q[id]=v?String(v):'';const x=document.getElementById('sq_'+id);if(x)x.value=SD.q[id];sdCalc();return}
   const lx=e.target.closest('[data-sd],[data-sdday],[data-cca],[data-poa]');
   if(lx){if(lx.dataset.sd)sdAct(lx.dataset.sd);else if(lx.dataset.sdday){sdLoad(lx.dataset.sdday);sdDraw();window.scrollTo(0,0)}else if(lx.dataset.cca)ccAct(lx.dataset.cca);else poAct(lx.dataset.poa,lx.dataset.g);return}
