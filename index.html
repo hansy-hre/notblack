@@ -62,6 +62,8 @@ body.ro [data-oha],body.ro [data-ohrm]{display:none!important}
   h1{font-size:26px}
   @page{margin:14mm}
 }
+.fxu{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px;background:var(--ink);color:var(--bg);border-radius:12px;padding:14px 16px;margin-bottom:14px}.fxu b{font-size:clamp(26px,4vw,34px)}.fxu b small{font-size:.45em;opacity:.7}.fxu span:last-child{flex-basis:100%;font-size:13px;opacity:.75}
+.ohtip{background:var(--soft);border-radius:10px;padding:10px 12px;font-size:14px;margin:0}
 .login{max-width:420px;margin:40px auto}.login form{display:flex;gap:10px;margin-top:14px}.login input{flex:1;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:10px 12px;font-size:18px;color:var(--ink);letter-spacing:.1em}
 .alltime{display:flex;flex-wrap:wrap;gap:8px 28px;align-items:baseline;margin-bottom:16px}
 .alltime b{font-size:clamp(30px,5vw,44px);letter-spacing:-.02em;line-height:1}
@@ -266,24 +268,25 @@ else{loadLocal();if(Object.values(S.data).some(o=>Object.keys(o).length)){S.read
 
 /* ---------- calculations ---------- */
 const UF={kg:1000,g:1,L:1000,ml:1,pc:1},UB={kg:'g',g:'g',L:'ml',ml:'ml',pc:'pc'};
-const baseU=i=>UB[i&&i.unit]||'';
-const costBase=i=>{if(!i)return null;const p=+i.packPrice,s=+i.packSize,f=UF[i.unit];return p>0&&s>0&&f?p/(s*f):null};
-const ing=id=>S.data.ingredients[id];
+const baseU=i=>i&&i.virtual?'unit':UB[i&&i.unit]||'';
+const costBase=i=>{if(!i)return null;if(i.virtual)return +i.packPrice||0;const p=+i.packPrice,s=+i.packSize,f=UF[i.unit];return p>0&&s>0&&f?p/(s*f):null};
+const FIXID='__fixed',fixIng=()=>({id:FIXID,name:'Fixed cost per unit',unit:'unit',packPrice:ohInfo().per,packSize:1,virtual:true});
+const ing=id=>id===FIXID?fixIng():S.data.ingredients[id];
 function calc(m){
   const st=set(),vat=(+st.vat||0)/100,pp=(m.margin===''||m.margin==null?+st.margin:+m.margin)/100,tgt=m.pmode==='markup'?pp/(1+pp):pp;
-  const lines=(m.lines||[]).map(l=>{const i=ing(l.ing),cb=costBase(i);return{...l,name:i?i.name:'(deleted ingredient)',u:baseU(i),cb,cost:cb==null?null:cb*(+l.qty||0)}});
+  const all=(m.lines||[]).map(l=>{const i=ing(l.ing),cb=costBase(i);return{...l,fx:l.ing===FIXID,name:i?i.name:'(deleted ingredient)',u:baseU(i),cb,cost:cb==null?null:cb*(+l.qty||0)}}),lines=all.filter(l=>!l.fx),fxl=all.filter(l=>l.fx);
   const missing=lines.some(l=>l.cost==null);
   const cost=lines.reduce((a,l)=>a+(l.cost||0),0);
-  const O=ohInfo(),on=O.on&&lines.length>0&&O.unitsN>0&&!isAddon(m),oh=on?O.per:0,taxR=on?O.taxR:0,full=cost+oh;
+  const O=ohInfo(),fq=fxl.reduce((a,l)=>a+(+l.qty||0),0),on=fq!==0,oh=on?O.per*fq:0,taxR=lines.length&&!isAddon(m)?O.taxR:0,full=cost+oh;
   const sug=full>0&&tgt+taxR<1?Math.ceil(full/(1-tgt-taxR)*(1+vat)/5)*5:0;
   const manual=+m.price>0;
   const price=manual?+m.price:sug;
   const net=price/(1+vat);
   const gp=net-cost,gm=net>0?gp/net:NaN,cp=net>0?cost/net:NaN;
-  const tax=net*taxR,np=net-full-tax,nm=net>0?np/net:NaN,pm=on?nm:gm;
+  const tax=net*taxR,np=net-full-tax,nm=net>0?np/net:NaN,pm=on||taxR?nm:gm;
   let status='OK';
   if(!lines.length)status='No recipe';else if(missing)status='Missing price';else if(manual&&pm<tgt-0.02)status='Raise price';
-  return{...m,lines,cost,sug,manual,price,net,gp,gm,cp,tgt,status,units:+m.units||0,oh,full,tax,taxR,np,nm,pm,ohOn:!!on,ohLines:on?O.rows.filter(r=>r.amt>0).map(r=>({name:r.name,cost:r.amt/O.unitsN})):[]};
+  return{...m,lines,cost,sug,manual,price,net,gp,gm,cp,tgt,status,units:+m.units||0,oh,full,tax,taxR,np,nm,pm,ohOn:!!(on||taxR),hasFix:on,ohLines:on?O.rows.filter(r=>r.amt>0).map(r=>({name:r.name,cost:r.amt/O.unitsN*fq})):[]};
 }
 const isAddon=m=>/add-?on|extra/i.test(String((m&&m.category)||''));
 function menuAll(){
@@ -302,6 +305,7 @@ const wasteCost=w=>{const cb=costBase(ing(w.ing));return cb==null?0:cb*(+w.qty||
 
 /* ---------- form specs ---------- */
 const PAY=['','Cash','Card','Bank transfer','InstaPay','Wallet'];
+const ingOptsR=()=>{const o=ingOpts();o.splice(1,0,[FIXID,'★ Fixed cost per unit (rent, salaries, bills…)']);return o};
 const ingOpts=()=>[['','Choose ingredient…'],...list('ingredients').sort((a,b)=>String(a.name).localeCompare(String(b.name))).map(i=>[i.id,i.name+(baseU(i)?' ('+baseU(i)+')':'')])];
 const SPEC={
   expenses:{t:'expense',req:['date','amount'],f:()=>[
@@ -379,7 +383,7 @@ function drawRecInit(el,o){REC=(o.lines||[]).map(l=>({...l}));if(!REC.length)REC
 function drawRec(){
   const el=$('#xtra');if(!el)return;
   if(!list('ingredients').length){el.innerHTML='<div class="rech">Recipe per serving</div><p class="mut">Add ingredients first in “Ingredients &amp; stock”, then come back to build the recipe.</p>';return}
-  const opts=ingOpts();
+  const opts=ingOptsR();
   el.innerHTML='<div class="rech">Recipe per serving</div>'+REC.map((l,i)=>`<div class="recl"><select data-ri="${i}" data-rk="ing" aria-label="Ingredient">${opts.map(([a,b])=>`<option value="${esc(a)}"${a===l.ing?' selected':''}>${esc(b)}</option>`).join('')}</select><input data-ri="${i}" data-rk="qty" type="number" step="any" inputmode="decimal" placeholder="Qty" value="${esc(l.qty)}" aria-label="Quantity"><span class="u" id="ru${i}">${esc(baseU(ing(l.ing)))}</span><button type="button" data-rdel="${i}" aria-label="Remove line">✕</button></div>`).join('')+'<button type="button" class="ghost" id="recAdd">+ Add ingredient</button><p class="mut" id="recCost"></p>';
   recCost();
 }
@@ -491,9 +495,8 @@ function vDash(){
 
 function vExp(){
   const ex=byDate(inM(list('expenses')),-1),fixed=sum(ex.filter(e=>e.type==='Fixed'),'amount'),op=sum(ex.filter(e=>e.type!=='Fixed'),'amount'),unpaid=sum(ex.filter(e=>!e.paid),'amount');
-  const v=S.expView||'list',seg=`<div class="chips">${[['list','All expenses'],['monthly','Rent & monthly costs'],['inst','Installments']].map(([k,l])=>`<button class="${v===k?'':'ghost'}" data-act="expview" data-v="${k}">${l}</button>`).join('')}</div>`;
-  if(v==='monthly'){const c=comParts();return top('Expenses',esc(c.ml)+' · rent, monthly bills and salaries',addBtn('recurring','Add monthly cost'))+seg+comMonthlyHTML(c)}
-  if(v==='inst'){const c=comParts();return top('Expenses',esc(c.ml)+' · everything paid in installments',addBtn('installments','Add installment plan'))+seg+comInstHTML(c)}
+  const v=S.expView||'list',seg=`<div class="chips">${[['list','All expenses'],['fixed','Fixed costs']].map(([k,l])=>`<button class="${v===k?'':'ghost'}" data-act="expview" data-v="${k}">${l}</button>`).join('')}</div>`;
+
   return top('Expenses',esc(monthLabel())+' · fixed and operating costs',search('Search expenses')+'<button class="ghost" data-act="import" data-col="expenses">Import</button>'+addBtn('expenses','Add expense'))+seg+
   `<div class="kpis">${kpi('Total',money(fixed+op))}${kpi('Fixed',money(fixed))}${kpi('Operating',money(op))}${kpi('Unpaid',money(unpaid))}</div>`+budgetCard()+
   table([{h:'Date',f:r=>dt(r.date)},{h:'Type',f:r=>esc(r.type||'Operating')},{h:'Category',f:r=>r.category?esc(r.category):'<span class="pill x">Missing</span>',s:r=>r.category},
@@ -556,12 +559,12 @@ function vMenu(){
     {h:'Ingredients',n:1,f:r=>r.lines.length?fmt(r.cost,2):'—'},
     {h:'Full cost',n:1,f:r=>r.ohOn?fmt(r.full+r.tax,2):'—'},
     {h:'Price',n:1,f:r=>r.price?fmt(r.price)+(r.manual?' <span class="mut" title="Fixed price">●</span>':' <span class="mut" title="Automatic">auto</span>'):'—'},
-    {h:'Cost %',n:1,f:r=>pct(r.cp)},{h:'Margin',n:1,f:r=>pct(r.pm)+(r.ohOn?' <span class="mut" title="After running costs and taxes">net</span>':'')},{h:'Target',n:1,f:r=>r.pmode==='markup'?fmt(r.tgt/(1-r.tgt)*100)+'% on cost':fmt(r.tgt*100)+'%'},
+    {h:'Cost %',n:1,f:r=>pct(r.cp)},{h:'Margin',n:1,f:r=>pct(r.pm)+(r.ohOn?' <span class="mut" title="After fixed costs and taxes">net</span>':'')},{h:'Target',n:1,f:r=>r.pmode==='markup'?fmt(r.tgt/(1-r.tgt)*100)+'% on cost':fmt(r.tgt*100)+'%'},
     {h:'Suggested',n:1,f:r=>r.sug?fmt(r.sug):'—'},
     {h:'Status',f:r=>`<span class="pill${r.status==='OK'?' k':' x'}">${esc(r.status)}</span>`},
     {h:'Units/mo',n:1,f:r=>r.units?fmt(r.units)+(r.actual?' <span class="mut">sold</span>':''):'—'},{h:'Class',f:r=>r.cls?esc(r.cls):'<span class="mut">—</span>'},
     {h:'',f:r=>`<button class="ed" data-act="card" data-id="${esc(r.id)}">Cost card</button>`}],a,'menu','Add a menu item and its recipe — for example a latte: 18 g beans, 220 ml milk, 1 cup.')+
-  `<p class="sample">Price “auto” = full cost (ingredients + running costs) ÷ (1 − target margin − taxes) + VAT, rounded up to the next 5. Running costs are set in Menu → Costs &amp; targets. Add-ons (category “Add-ons”) only carry their ingredients; a minus quantity takes an ingredient out — e.g. oat milk swap = +200 ml oat milk, −200 ml full cream milk. Class needs expected units: Star = popular &amp; profitable, Plow horse = popular but low profit, Puzzle = profitable but slow, Dog = neither.</p>`;
+  `<p class="sample">Price “auto” = full cost (variable + fixed cost per unit) ÷ (1 − target margin − taxes) + VAT, rounded up to the next 5. Fixed costs are set in Expenses → Fixed costs. Add-ons (category “Add-ons”) only carry their ingredients; a minus quantity takes an ingredient out — e.g. oat milk swap = +200 ml oat milk, −200 ml full cream milk. Class needs expected units: Star = popular &amp; profitable, Plow horse = popular but low profit, Puzzle = profitable but slow, Dog = neither.</p>`;
 }
 
 function vCard(){
@@ -571,7 +574,7 @@ function vCard(){
   const m=a.find(x=>x.id===S.cardId)||a[0],tot=m.cost||0,mx=Math.max(0.0001,...m.lines.map(l=>l.cost||0),...m.ohLines.map(l=>l.cost),m.tax||0);
   const pick=`<select id="cardSel" aria-label="Menu item" style="border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:9px 12px;font-size:16px;min-height:44px">${a.map(x=>`<option value="${esc(x.id)}"${x.id===m.id?' selected':''}>${esc(x.name)}</option>`).join('')}</select>`;
   return top(esc(m.name),'Cost card · '+esc(m.category||'menu item'),pick+`<button class="ghost" data-act="edit" data-col="menu" data-id="${esc(m.id)}">Edit recipe</button>`)+
-  `<div class="kpis">${kpi('Ingredients',money(tot))}${m.ohOn?kpi('Full cost',money(m.full+m.tax),'+ '+fmt(m.oh+m.tax,2)+' running costs & taxes'):''}${kpi('Selling price',m.price?money(m.price):'—',m.manual?'Fixed price':'Automatic')}${m.ohOn?kpi('Net profit / unit',money(m.np),'after all costs'):kpi('Gross profit / unit',money(m.gp),'after VAT')}${kpi(m.ohOn?'Net margin':'Margin',pct(m.pm),'Ingredients '+pct(m.cp))}</div>
+  `<div class="kpis">${kpi('Ingredients',money(tot))}${m.ohOn?kpi('Full cost',money(m.full+m.tax),'+ '+fmt(m.oh+m.tax,2)+' fixed cost & taxes'):''}${kpi('Selling price',m.price?money(m.price):'—',m.manual?'Fixed price':'Automatic')}${m.ohOn?kpi('Net profit / unit',money(m.np),'after all costs'):kpi('Gross profit / unit',money(m.gp),'after VAT')}${kpi(m.ohOn?'Net margin':'Margin',pct(m.pm),'Ingredients '+pct(m.cp))}</div>
   <div class="grid2">
     <div class="card"><h2>What it costs, ingredient by ingredient</h2>
       ${m.lines.length?m.lines.concat(m.ohOn?m.ohLines.map(o=>({name:o.name,qty:1,u:'share',cost:o.cost})).concat(m.tax?[{name:'Taxes & fees',qty:m.taxR*100,u:'% of price',cost:m.tax}]:[]):[]).map(l=>`<div class="bar" style="grid-template-columns:minmax(0,11em) minmax(0,1fr) auto"><span>${esc(l.name)}<br><small class="mut">${fmt(l.qty,1)} ${esc(l.u)}</small></span><div class="t"><div style="width:${((l.cost||0)/mx*100).toFixed(1)}%"></div></div><span class="n">${l.cost==null?'<span class="bad">no price</span>':fmt(l.cost,2)+'<br><small class="mut">'+(m.full+m.tax?pct(l.cost/(m.full+m.tax)):'')+'</small>'}</span></div>`).join(''):'<p class="empty">No recipe yet.</p>'}
@@ -644,7 +647,7 @@ function reportText(){
 }
 
 /* ---------- running costs (shared over every item) ---------- */
-const OHDEF=[{id:'rent',name:'Rent',src:'rent',kw:'rent|ايجار|إيجار'},{id:'sal',name:'Salaries',src:'salaries',kw:'salar|مرتب|رواتب'},{id:'elec',name:'Electricity',kw:'electric|كهرب'},{id:'water',name:'Water',kw:'water|مياه|ميه|مايه'},{id:'gas',name:'Gas',kw:'\\bgas\\b|غاز'},{id:'trans',name:'Transport',kw:'transport|delivery|uber|careem|مواصلات|نقل|توصيل'},{id:'net',name:'Internet & phone',kw:'internet|wifi|phone|انترنت|إنترنت|موبايل'},{id:'maint',name:'Maintenance & cleaning',kw:'mainten|repair|clean|صيان|نظاف'},{id:'mkt',name:'Marketing',kw:'marketing|advert|\\bads\\b|اعلان|إعلان|تسويق'},{id:'gov',name:'Government fees & licences',kw:'government|licen|رسوم|ترخيص'}];
+const OHDEF=[{id:'rent',name:'Rent',src:'rent',kw:'rent|ايجار|إيجار'},{id:'water',name:'Water',kw:'water|مياه|ميه|مايه'},{id:'elec',name:'Electricity',kw:'electric|كهرب'},{id:'sal',name:'Salaries',src:'salaries',kw:'salar|مرتب|رواتب'},{id:'trans',name:'Transportation',kw:'transport|delivery|uber|careem|مواصلات|نقل|توصيل'},{id:'gas',name:'Gas',kw:'\\bgas\\b|غاز'},{id:'net',name:'Internet & phone',kw:'internet|wifi|phone|انترنت|إنترنت|موبايل'},{id:'maint',name:'Maintenance & cleaning',kw:'mainten|repair|clean|صيان|نظاف'},{id:'mkt',name:'Marketing',kw:'marketing|advert|\\bads\\b|اعلان|إعلان|تسويق'},{id:'gov',name:'Government fees & licences',kw:'government|licen|رسوم|ترخيص'}];
 const ohCfg=()=>{const o=(S.data.settings.main||{}).oh||{};return{on:o.on!==false,units:o.units??'',tax:o.tax??'',invest:o.invest??'',months:o.months??'',days:o.days??'',rows:Array.isArray(o.rows)?o.rows:OHDEF.map(r=>({...r,amount:''}))}};
 function ohAuto(r){
   if(r.src==='salaries'){const v=sum(activeStaff(),'salary');if(v)return{v,src:'Staff & payroll'}}
@@ -665,7 +668,8 @@ function ohInfo(){
   return{...c,rows,total,au,unitsN,per:unitsN>0?total/unitsN:0,taxR:Math.min(0.5,Math.max(0,(+c.tax||0)/100))};
 }
 function ohSave(p){if(ROLE==='view'){toast('View only');return}const st=S.data.settings.main||{},c=ohCfg();put('settings','main',{...st,oh:{on:c.on,units:c.units,tax:c.tax,invest:c.invest,months:c.months,days:c.days,rows:c.rows.map(r=>({id:r.id||uid(),name:r.name||'',src:r.src||'',kw:r.kw||'',amount:r.amount??''})),...p}})}
-function vOH(){return top('Costs &amp; targets','Everything that goes into the price in one place — and how fast the money you put in comes back')+'<div class="pbg"><div class="card pb" id="ohEd"></div><div class="card" id="ohOut"></div></div><div class="card pb" id="tgEd" style="margin-top:16px"></div>'}
+function vOH(){return top('Fixed costs','Rent, water, electricity, salaries, transport… per month ÷ the units you choose = fixed cost per unit, added on top of each item’s variable cost (its ingredients)')+'<div class="pbg"><div class="card pb" id="ohEd"></div><div class="card" id="ohOut"></div></div>'}
+function vPayback(){return top('Payback','How much you put in, how fast you want it back, and what that means every month and every day')+'<div class="card pb" id="tgEd"></div>'}
 function tgAuto(){
   const open=list('sales').map(x=>x.date).filter(Boolean).sort()[0]||'',pre=sum(list('setup'),'actual');
   const ex=sum(list('expenses').filter(e=>!open||String(e.date)<open),'amount');
@@ -683,33 +687,33 @@ function tgCalc(){
   const inv=+c.invest>0?+c.invest:A.v,mo=+c.months>0?+c.months:18,days=+c.days>0?+c.days:(+(S.data.settings.main||{}).beDays||30);
   const m=menuAll().filter(x=>x.price>0&&x.lines.length&&!isAddon(x)),w=m.some(x=>x.units>0),wt=x=>w?x.units:1,tw=m.reduce((s,x)=>s+wt(x),0);
   const ppi=tw?m.reduce((s,x)=>s+(x.net-x.cost-x.net*O.taxR)*wt(x),0)/tw:NaN,api=tw?m.reduce((s,x)=>s+x.price*wt(x),0)/tw:NaN;
-  const run=O.on?O.total:0,need=(mo2)=>{const pb=inv/mo2,g=run+pb,it=isFinite(ppi)&&ppi>0?g/ppi:NaN;return{pb,g,it,day:it/days,sales:it*api}};
+  const run=O.total,need=(mo2)=>{const pb=inv/mo2,g=run+pb,it=isFinite(ppi)&&ppi>0?g/ppi:NaN;return{pb,g,it,day:it/days,sales:it*api}};
   const r=need(mo);
   const sl=list('sales'),bym={};sl.forEach(s=>{const k=String(s.date).slice(0,7);(bym[k]=bym[k]||{rev:0,gp:0,n:0});bym[k].rev+=+s.revenue||0;bym[k].gp+=(+s.gp||0)-(+s.revenue||0)/(1+VAT())*O.taxR;bym[k].n+=+s.cups||0});
   let cum=0;const prog=Object.keys(bym).sort().map(k=>{const b=bym[k],back=b.gp-run;cum+=back;return{k,...b,back,cum}});
-  o.innerHTML=`<div class="kpis" style="margin-top:16px">${kpi('Pay back / month',money(r.pb),fmt(inv)+' ÷ '+fmt(mo)+' months')}${kpi('Running costs / month',money(run),O.on?'from the list above':'switched off')}${kpi('Profit you need / month',money(r.g),'after ingredients')}${kpi('Items to sell / day',isFinite(r.day)?fmt(Math.ceil(r.day)):'—',isFinite(r.it)?fmt(Math.ceil(r.it))+' a month':'add priced menu items')}${kpi('Sales target / month',isFinite(r.sales)?money(r.sales):'—',isFinite(api)?'avg item '+fmt(api)+' '+esc(C()):'')}</div>`+
-  `<p class="mut" style="font-size:13px;margin:0 0 14px">Each item leaves ${isFinite(ppi)?'<b>'+fmt(ppi,2)+' '+esc(C())+'</b>':'—'} after its ingredients${O.taxR?' and taxes':''} (${w?'menu weighted by units sold':'simple average of your menu'}, add-ons not counted). That money first pays the running costs, the rest pays back what you put in.</p>`+
+  o.innerHTML=`<div class="kpis" style="margin-top:16px">${kpi('Pay back / month',money(r.pb),fmt(inv)+' ÷ '+fmt(mo)+' months')}${kpi('Fixed costs / month',money(run),'from Expenses → Fixed costs')}${kpi('Profit you need / month',money(r.g),'after ingredients')}${kpi('Items to sell / day',isFinite(r.day)?fmt(Math.ceil(r.day)):'—',isFinite(r.it)?fmt(Math.ceil(r.it))+' a month':'add priced menu items')}${kpi('Sales target / month',isFinite(r.sales)?money(r.sales):'—',isFinite(api)?'avg item '+fmt(api)+' '+esc(C()):'')}</div>`+
+  `<p class="mut" style="font-size:13px;margin:0 0 14px">Each item leaves ${isFinite(ppi)?'<b>'+fmt(ppi,2)+' '+esc(C())+'</b>':'—'} after its ingredients${O.taxR?' and taxes':''} (${w?'menu weighted by units sold':'simple average of your menu'}, add-ons not counted). That money first pays the fixed costs, the rest pays back what you put in.</p>`+
   `<div class="grid2"><div><h2>Other speeds</h2><div class="scroll"><table><thead><tr><th>Back in</th><th class="n">Per month</th><th class="n">Items / day</th><th class="n">Sales / month</th></tr></thead><tbody>${[6,12,18,24,36,48].map(n=>{const x=need(n);return `<tr${n===mo?' class="plb"':''}><td>${n} months</td><td class="n">${fmt(x.pb)}</td><td class="n">${isFinite(x.day)?fmt(Math.ceil(x.day)):'—'}</td><td class="n">${isFinite(x.sales)?fmt(x.sales):'—'}</td></tr>`}).join('')}</tbody></table></div></div>
   <div><h2>Progress</h2>${prog.length?`<div class="scroll"><table><thead><tr><th>Month</th><th class="n">Sales</th><th class="n">Paid back</th><th class="n">vs target</th><th class="n">Total back</th></tr></thead><tbody>${prog.map(p=>`<tr><td>${esc(mLab(p.k))}</td><td class="n">${fmt(p.rev)}</td><td class="n${p.back<0?' bad':''}">${fmt(p.back)}</td><td class="n">${p.back>=r.pb?'<span class="pill k">On target</span>':'<span class="pill x">'+fmt(r.pb-p.back)+' short</span>'}</td><td class="n">${fmt(p.cum)}<br><small class="mut">${pct(inv?p.cum/inv:NaN)}</small></td></tr>`).join('')}</tbody></table></div><p class="mut" style="font-size:13px">${cum>=inv?'All the money is back.':fmt(Math.max(0,inv-cum))+' '+esc(C())+' still to get back.'}</p>`:'<p class="empty">Starts filling in once you record daily sales.</p>'}</div></div>`;
 }
 function ohDraw(){
   const e=$('#ohEd');if(!e)return;const O=ohInfo();
-  e.innerHTML=`<label class="ohon"><input type="checkbox" id="ohOn"${O.on?' checked':''}> Add running costs to every menu item’s cost and price</label>
-  <h2 style="margin-top:18px">Monthly running costs</h2><p class="mut" style="font-size:13px;margin:0 0 8px">A blank box uses what the app finds in Staff &amp; payroll, Monthly costs (Expenses → Monthly) or, after opening, your Expenses (shown in grey). Type a number to use your own.</p>
-  <div class="ohl ohhd"><span>Cost</span><span>Per month</span><span class="n">Per item</span><span></span></div>
+  e.innerHTML=`<p class="ohtip">It’s added only where you choose: in <button type="button" class="lnk" data-act="go" data-tab="pricing">Price builder</button>, add the line <b>★ Fixed cost per unit</b> to an item (or tap “+ Fixed cost per unit”). Items without it keep their variable cost only.</p>
+  <h2 style="margin-top:18px">Fixed costs per month</h2><p class="mut" style="font-size:13px;margin:0 0 8px">Type each cost per month. A blank box uses what the app finds (salaries from Staff &amp; payroll; after opening, the average from your Expenses) — shown in grey.</p>
+  <div class="ohl ohhd"><span>Cost</span><span>Per month</span><span class="n">Per unit</span><span></span></div>
   ${O.rows.map((r,i)=>`<div class="ohl"><input data-oh="${i}" data-ok="name" value="${esc(r.name)}" aria-label="Cost name"><input data-oh="${i}" data-ok="amount" type="number" step="any" inputmode="decimal" value="${esc(r.amount??'')}" placeholder="${esc(String(Math.round(r.a.v||0)))}" aria-label="${esc(r.name)} per month"><span class="n mut" id="ohp${i}"></span><button type="button" data-ohrm="${i}" aria-label="Remove ${esc(r.name)}">✕</button>${!r.typed&&r.a.src?`<small class="mut ohs">${esc(fmt(r.a.v))} from ${esc(r.a.src)}</small>`:!r.typed&&r.a.hint?`<small class="mut ohs">${esc(r.a.hint)}</small>`:''}</div>`).join('')}
   <div class="tools" style="margin-top:8px"><button type="button" class="ghost" data-oha="add">+ Add cost</button></div>
-  <h2 style="margin-top:20px">Spread over</h2><div class="pbh"><label>Items sold / month${inp('ohUnits',O.units,String(O.au))}</label><label>Other taxes &amp; fees, % of sales${inp('ohTax',O.tax,'0')}</label></div>
-  <p class="mut" style="font-size:13px;margin:6px 0 0">Blank items / month = expected items a day × open days from Break-even (${esc(fmt(O.au))}). ${+set().vat?`VAT ${esc(String(set().vat))}% is already added on top of every price, so don’t put it here`:'VAT is set in Settings, not here'} — only taxes or fees charged as a % of sales.</p>`;
-  ohCalc();tgDraw();
+  <h2 style="margin-top:20px">Divide by</h2><div class="pbh"><label>Units per month (you choose)${inp('ohUnits',O.units,String(O.au))}</label><label>Other taxes &amp; fees, % of sales${inp('ohTax',O.tax,'0')}</label></div>
+  <p class="mut" style="font-size:13px;margin:6px 0 0">Blank units = expected items a day × open days from Break-even (${esc(fmt(O.au))}). Type your own number, e.g. 3,000 cups a month. ${+set().vat?`VAT ${esc(String(set().vat))}% is already added on top of every price, so don’t put it here`:'VAT is set in Settings, not here'} — only taxes or fees charged as a % of sales.</p>`;
+  ohCalc();
 }
 function ohCalc(){
   tgCalc();const o=$('#ohOut');if(!o)return;const O=ohInfo();
   O.rows.forEach((r,i)=>{const p=$('#ohp'+i);if(p)p.textContent=O.unitsN?fmt(r.amt/O.unitsN,2):'—'});
   const a=menuAll().filter(m=>m.lines.length&&!isAddon(m));
-  o.innerHTML=`<h2>What each item carries</h2><div class="kpis k2" style="margin:0 0 14px">${kpi('Running costs / month',money(O.total))}${kpi('Items / month',fmt(O.unitsN))}${kpi('Added to each item',money(O.per),O.on?'':'switched off')}${kpi('Taxes & fees',fmt(O.taxR*100,1)+'%','of the price before VAT')}</div>`+
-  (a.length?`<div class="scroll" style="max-height:460px;overflow:auto"><table><thead><tr><th>Item</th><th class="n">Ingredients</th><th class="n">Full cost</th><th class="n">Price</th><th class="n">Net profit</th></tr></thead><tbody>${a.map(m=>`<tr><td><b>${esc(m.name)}</b></td><td class="n">${fmt(m.cost,2)}</td><td class="n">${fmt(m.full+m.tax,2)}</td><td class="n">${m.price?fmt(m.price):'—'}</td><td class="n${m.np<0?' bad':''}">${fmt(m.np,2)}<br><small class="mut">${pct(m.nm)}</small></td></tr>`).join('')}</tbody></table></div>`:'<p class="empty">Add menu items to see their full cost.</p>')+
-  `<p class="mut" style="font-size:13px">Every item carries the same share. Selling fewer items a month makes each share bigger. Automatic prices cover the full cost plus your target profit; break-even still uses ingredient cost so rent and salaries aren’t counted twice.</p>`;
+  o.innerHTML=`<div class="fxu"><span>Fixed cost per unit</span><b>${fmt(O.per,2)} <small>${esc(C())}</small></b><span>${fmt(O.total)} ÷ ${fmt(O.unitsN)} units · add it to the items you choose in Price builder</span></div><div class="kpis k2" style="margin:0 0 14px">${kpi('Fixed costs / month',money(O.total))}${kpi('Units / month',fmt(O.unitsN))}${kpi('Taxes & fees',fmt(O.taxR*100,1)+'%','of the price before VAT')}${kpi('Payback','<button type="button" class="lnk" data-act="go" data-tab="payback" style="font-size:18px">Open calculator</button>')}</div><h2>Each item: variable + fixed</h2>`+
+  (a.length?`<div class="scroll" style="max-height:460px;overflow:auto"><table><thead><tr><th>Item</th><th class="n">Variable</th><th class="n">+ Fixed</th><th class="n">Full cost</th><th class="n">Price</th></tr></thead><tbody>${a.map(m=>`<tr><td><b>${esc(m.name)}</b></td><td class="n">${fmt(m.cost,2)}</td><td class="n">${m.hasFix?fmt(m.oh,2):'<span class="mut">not added</span>'}</td><td class="n"><b>${fmt(m.full+m.tax,2)}</b></td><td class="n">${m.price?fmt(m.price):'—'}<br><small class="mut">${pct(m.nm)} net</small></td></tr>`).join('')}</tbody></table></div>`:'<p class="empty">Add menu items to see their full cost.</p>')+
+  `<p class="mut" style="font-size:13px">Variable cost = the item’s ingredients and cup. Every unit carries the same fixed cost — fewer units a month makes it bigger. Automatic prices cover the full cost plus your target profit; break-even still uses variable cost so rent and salaries aren’t counted twice.</p>`;
 }
 function ohAct(a,i){
   const rows=ohCfg().rows.map(r=>({...r}));
@@ -747,7 +751,7 @@ function pbDraw(){
   <h2 style="margin:20px 0 8px">What goes into one serving</h2>
   <div class="pbl pbhd"><span>Ingredient</span><span>Qty</span><span>Unit price</span><span>Cost</span><span></span></div>
   <div id="pbLines"></div>
-  <div class="tools" style="margin-top:6px"><button type="button" class="ghost" data-pb="addline">+ Add ingredient</button><button type="button" class="ghost" data-pb="newing">+ New ingredient (not in the list)</button></div>
+  <div class="tools" style="margin-top:6px"><button type="button" class="ghost" data-pb="addline">+ Add ingredient</button><button type="button" class="ghost" data-pb="addfix">+ Fixed cost per unit</button><button type="button" class="ghost" data-pb="newing">+ New ingredient (not in the list)</button></div>
   <div id="pbNew" class="pbnew" hidden><label>Name<input id="niName" placeholder="e.g. Cocoa powder"></label><label>Price of one pack<input id="niPrice" type="number" step="any" inputmode="decimal"></label><label>Pack size<input id="niSize" type="number" step="any" inputmode="decimal" value="1"></label><label>Unit<select id="niUnit">${opt(['kg','g','L','ml','pc'],'kg')}</select></label><button type="button" data-pb="saveing">Add &amp; use</button></div>
   <div class="pbtot"><span id="pbCostL">Total cost per serving</span><b id="pbCost">0</b></div><div id="pbOh"></div>
   <h2 style="margin:20px 0 8px">Profit</h2>
@@ -759,7 +763,7 @@ function pbDraw(){
   pbLinesDraw();pbCalc();
 }
 function pbLinesDraw(){
-  const e=$('#pbLines');if(!e)return;const o=ingOpts();
+  const e=$('#pbLines');if(!e)return;const o=ingOptsR();
   e.innerHTML=PB.lines.map((l,i)=>`<div class="pbl"><select data-pl="${i}" data-pk="ing" aria-label="Ingredient">${opt(o,l.ing)}</select><span class="qu"><input data-pl="${i}" data-pk="qty" type="number" step="any" inputmode="decimal" placeholder="0" value="${esc(l.qty)}" aria-label="Quantity"><i id="plu${i}"></i></span><span class="mut" id="plp${i}"></span><b class="n" id="plc${i}"></b><button type="button" data-plrm="${i}" aria-label="Remove">✕</button></div>`).join('')||'<p class="mut">No ingredients yet.</p>';
 }
 function pbCalc(){
@@ -772,7 +776,7 @@ function pbCalc(){
   const F=r.full+r.tax;
   $('#pbCostL').textContent=r.ohOn?'Full cost per serving':'Total cost per serving';
   c.textContent=fmt(r.ohOn?F:r.cost,2)+' '+C();
-  const oe=$('#pbOh');if(oe)oe.innerHTML=r.ohOn&&r.cost>0?`<div class="pbo"><span>Ingredients</span><b>${fmt(r.cost,2)}</b>${r.ohLines.map(l=>`<span>${esc(l.name)}</span><b>${fmt(l.cost,2)}</b>`).join('')}${r.tax?`<span>Taxes &amp; fees (${fmt(r.taxR*100,1)}% of price)</span><b>${fmt(r.tax,2)}</b>`:''}</div><p class="mut" style="font-size:12px;margin:4px 0 0">Running costs are shared over every item — change them in <button type="button" class="lnk" data-act="go" data-tab="overhead">Costs &amp; targets</button>.</p>`:'';
+  const oe=$('#pbOh');if(oe)oe.innerHTML=r.ohOn&&r.cost>0?`<div class="pbo"><span>Ingredients</span><b>${fmt(r.cost,2)}</b>${r.ohLines.map(l=>`<span>${esc(l.name)}</span><b>${fmt(l.cost,2)}</b>`).join('')}${r.tax?`<span>Taxes &amp; fees (${fmt(r.taxR*100,1)}% of price)</span><b>${fmt(r.tax,2)}</b>`:''}</div><p class="mut" style="font-size:12px;margin:4px 0 0">Fixed costs are shared over every unit — change them in <button type="button" class="lnk" data-act="go" data-tab="overhead">Expenses → Fixed costs</button>.</p>`:'';
   const p=PB.p===''?+st.margin:+PB.p,pr=r.ohOn?r.np:r.gp,base=r.ohOn?r.full:r.cost,mk=base>0?pr/base:NaN;
   $('#pbRes').innerHTML=r.cost>0?kpi(r.manual?'Your price':'Selling price',money(r.price),r.manual?'fixed by you':'incl. VAT '+st.vat+'%')+kpi(r.ohOn?'Net profit per serving':'Profit per serving',money(pr))+kpi('Profit % of price',pct(r.pm))+kpi('Profit on cost (markup)',pct(mk))+kpi('Ingredients %',pct(r.cp)):'<p class="mut">Add ingredients with a quantity to see the cost and price.</p>';
   const low=r.manual&&r.pm<r.tgt-0.02;
@@ -787,6 +791,7 @@ function pbListDraw(){
 }
 function pbAct(a,t){
   if(a==='addline'){PB.lines.push({ing:'',qty:''});pbLinesDraw();pbCalc()}
+  else if(a==='addfix'){if(PB.lines.some(l=>l.ing===FIXID)){toast('Fixed cost is already in this item');return}const e=PB.lines.findIndex(l=>!l.ing);if(e>=0)PB.lines[e]={ing:FIXID,qty:1};else PB.lines.push({ing:FIXID,qty:1});pbLinesDraw();pbCalc();toast('Fixed cost added — '+fmt(ohInfo().per,2)+' '+C()+' per unit')}
   else if(a==='newing'){const n=$('#pbNew');n.hidden=!n.hidden;if(!n.hidden)$('#niName').focus()}
   else if(a==='saveing'){const nm=$('#niName').value.trim(),pr=$('#niPrice').value,sz=$('#niSize').value;
     if(!nm||!(+pr>0)||!(+sz>0)){toast('Add a name, pack price and pack size');return}
@@ -808,7 +813,7 @@ function pbAct(a,t){
 const VAT=()=>(+set().vat||0)/100;
 const toPacks=(i,base)=>{const f=UF[i&&i.unit],s=+(i&&i.packSize);return f&&s>0?base/(s*f):0};
 const byCatName=(x,y)=>String(x.category).localeCompare(String(y.category))||String(x.name).localeCompare(String(y.name));
-function usageOf(lines){const u={};lines.forEach(l=>{const m=S.data.menu[l.menu];if(!m)return;(m.lines||[]).forEach(r=>{const i=ing(r.ing);if(!i)return;u[r.ing]=(u[r.ing]||0)+toPacks(i,(+r.qty||0)*(+l.qty||0))})});return u}
+function usageOf(lines){const u={};lines.forEach(l=>{const m=S.data.menu[l.menu];if(!m)return;(m.lines||[]).forEach(r=>{const i=ing(r.ing);if(!i||i.virtual)return;u[r.ing]=(u[r.ing]||0)+toPacks(i,(+r.qty||0)*(+l.qty||0))})});return u}
 function applyStock(delta){Object.entries(delta).forEach(([id,d])=>{if(!d)return;const i=S.data.ingredients[id];if(!i)return;put('ingredients',id,{...i,stock:Math.round(((+i.stock||0)-d)*1000)/1000})})}
 const inp=(id,v,ph,extra='')=>`<input id="${id}" type="number" step="any" inputmode="decimal" value="${esc(v)}" placeholder="${esc(ph||'')}"${extra}>`;
 const dayLabel=d=>{if(!d)return '';const [y,m,dd]=d.split('-').map(Number);return new Date(y,m-1,dd).toLocaleDateString('en-US',{weekday:'long',day:'numeric',month:'long'})};
@@ -997,7 +1002,8 @@ const LIVE={
   'purchase-order':{ed:'#poEd',init(){poDraw()},refresh(){poDraw()}},
   'break-even':{ed:'#beEd',init(){beDraw()},refresh(){beCalc()}},
   staff:{ed:'#pyEd',init(){pyDraw()},refresh(){pyDraw()}},
-  overhead:{ed:'#ohEd',init(){ohDraw();tgDraw()},refresh(){ohCalc()}}
+  overhead:{ed:'#ohEd',init(){ohDraw()},refresh(){ohCalc()}},
+  payback:{ed:'#tgEd',init(){tgDraw()},refresh(){tgCalc()}}
 };
 function liveField(t){
   const id=t.id||'';
@@ -1209,9 +1215,9 @@ function pyAct(a){
   pyCalc();toast('Salaries posted to Expenses');
 }
 
-const VIEWS={dashboard:['Dashboard',vDash],report:['Month report',vReport],'p-and-l':['P&L',vPL],'daily-sales':['Daily sales',vSales],'shift-close':['Shift close',vShifts],'pre-opening':['Pre-opening',vSetup],expenses:['Expenses',vExp],staff:['Staff & payroll',vStaff],ingredients:['Ingredients & stock',vIng],'stock-count':['Stock count',vCount],'purchase-order':['Purchase order',vPO],menu:['Menu costing',vMenu],pricing:['Price builder',vPrice],'cost-card':['Cost card',vCard],overhead:['Costs & targets',vOH],'break-even':['Break-even',vBE],waste:['Waste',vWaste],prefs:['Settings',vSet]};
+const VIEWS={dashboard:['Dashboard',vDash],report:['Month report',vReport],'p-and-l':['P&L',vPL],'daily-sales':['Daily sales',vSales],'shift-close':['Shift close',vShifts],'pre-opening':['Pre-opening',vSetup],expenses:['Expenses',vExp],staff:['Staff & payroll',vStaff],ingredients:['Ingredients & stock',vIng],'stock-count':['Stock count',vCount],'purchase-order':['Purchase order',vPO],menu:['Menu costing',vMenu],pricing:['Price builder',vPrice],'cost-card':['Cost card',vCard],overhead:['Fixed costs',vOH],payback:['Payback',vPayback],'break-even':['Break-even',vBE],waste:['Waste',vWaste],prefs:['Settings',vSet]};
 
-const GROUPS=[['dashboard','Dashboard',['dashboard']],['report','Reports',['report','p-and-l','break-even']],['daily-sales','Sales',['daily-sales','shift-close']],['expenses','Expenses',['expenses','pre-opening','staff']],['ingredients','Stock',['ingredients','stock-count','purchase-order','waste']],['menu','Menu',['menu','pricing','cost-card','overhead']],['prefs','Settings',['prefs']]];
+const GROUPS=[['dashboard','Dashboard',['dashboard']],['report','Reports',['report','p-and-l','break-even','payback']],['daily-sales','Sales',['daily-sales','shift-close']],['expenses','Expenses',['expenses','overhead','pre-opening','staff']],['ingredients','Stock',['ingredients','stock-count','purchase-order','waste']],['menu','Menu',['menu','pricing','cost-card']],['prefs','Settings',['prefs']]];
 const grpOf=t=>GROUPS.find(g=>g[2].includes(t))||GROUPS[0];
 function subnav(){const g=grpOf(S.tab);return g[2].length>1?`<div class="subnav">${g[2].map(k=>`<button data-tab="${k}" aria-current="${k===S.tab}">${esc(VIEWS[k][0])}</button>`).join('')}</div>`:''}
 function render(){
@@ -1253,7 +1259,7 @@ $('#view').addEventListener('click',e=>{
   else if(a==='month'){S.month=b.dataset.m;syncMon();S.built='';render()}
   else if(a==='recpay'||a==='instpay'){comPay(a,b)}
   else if(a==='import'){openImport(b.dataset.col)}
-  else if(a==='expview'){S.expView=b.dataset.v;render()}
+  else if(a==='expview'){if(b.dataset.v==='fixed'){S.expView='list';go('overhead')}else{S.expView=b.dataset.v;render()}}
   else if(a==='pbopen'){pbLoad(b.dataset.id||'');go('pricing')}
   else if(a==='logout'){logout('Signed out')}
   else if(a==='copypl'){navigator.clipboard.writeText(plText()).then(()=>toast('P&L copied'),()=>toast('Copy was blocked'))}
