@@ -76,6 +76,10 @@ body.ro [data-oha],body.ro [data-ohrm]{display:none!important}
 .wr button{min-height:38px}.wact{display:flex;gap:6px;justify-content:flex-end}
 .ppl{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1.3fr) auto;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}.pplh{font-size:12px;color:var(--mut);font-weight:600}.pplc{display:flex;gap:4px}.pplc .ed{min-width:36px}.pplb{display:flex;gap:6px;justify-content:flex-end;align-items:center}.pplnew{border:1px dashed var(--line);border-radius:10px;padding:8px}
 @media(max-width:700px){.ppl{grid-template-columns:1fr 1fr}.pplh{display:none}}
+.poh2{display:flex;align-items:center;gap:10px;justify-content:space-between}
+.pol{display:grid;grid-template-columns:minmax(0,1fr) 90px 110px 90px 40px;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px}.pol small{display:block;color:var(--mut);font-size:12px;margin-top:2px}.pol button{min-height:40px;padding:0;background:transparent;color:var(--ink);border-color:var(--line)}.polh{font-size:12px;color:var(--mut);font-weight:600;margin-top:14px}
+@media(max-width:600px){.pol{grid-template-columns:minmax(0,1fr) 70px 80px 34px}.pol>b{display:none}.polh span:nth-child(4){display:none}}
+.porecv{border:1px solid var(--ink);border-radius:12px;padding:12px;margin-top:12px;background:var(--soft)}
 .login{max-width:420px;margin:40px auto}.login form{display:flex;gap:10px;margin-top:14px}.login input{flex:1;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:10px 12px;font-size:18px;color:var(--ink);letter-spacing:.1em}
 .alltime{display:flex;flex-wrap:wrap;gap:8px 28px;align-items:baseline;margin-bottom:16px}
 .alltime b{font-size:clamp(30px,5vw,44px);letter-spacing:-.02em;line-height:1}
@@ -208,7 +212,7 @@ const pad=n=>String(n).padStart(2,'0');
 const ym=d=>d.getFullYear()+'-'+pad(d.getMonth()+1);
 const today=()=>{const d=new Date();return ym(d)+'-'+pad(d.getDate())};
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
-const COLS=['expenses','setup','barista','sales','shifts','counts','staff','advances','payroll','recurring','installments','ingredients','menu','waste','settings'];
+const COLS=['expenses','setup','barista','sales','shifts','counts','staff','advances','payroll','recurring','installments','ingredients','menu','waste','po','settings'];
 const S={tab:'dashboard',month:ym(new Date()),data:{},ready:false,mode:'',cardId:''};
 COLS.forEach(c=>S.data[c]={});
 const LK='notblack-v1';
@@ -1042,37 +1046,79 @@ function ccAct(a){
 }
 
 /* ---------- purchase order ---------- */
-const PO={q:{}};let POG=[];
 const lowList=()=>list('ingredients').filter(i=>+i.min>0&&(+i.stock||0)<=+i.min);
 const sugQ=i=>Math.max(1,Math.ceil(+i.min*2-(+i.stock||0)));
-const poQ=i=>PO.q[i.id]===''||PO.q[i.id]==null?sugQ(i):+PO.q[i.id];
-function vPO(){return top('Purchase order','Everything at or below its reorder level, grouped by supplier — copy it, send it, then mark it received')+'<div id="poEd"></div>'}
+const PO={id:'',no:'',date:'',supplier:'',status:'Draft',lines:[],notes:'',discount:'',q:'',dirty:false};let poDelArm=false;
+const poNext=()=>{const n=list('po').map(x=>+(String(x.no||'').match(/(\d+)$/)||[0,0])[1]).reduce((a,b)=>Math.max(a,b),0);return 'PO-'+String(n+1).padStart(4,'0')};
+function poNew(){Object.assign(PO,{id:'',no:poNext(),date:today(),supplier:'',status:'Draft',lines:[],notes:'',discount:'',q:'',dirty:false});poDelArm=false}
+function poLoad(id){const o=S.data.po[id];if(!o)return;Object.assign(PO,{id,no:o.no||'',date:o.date||'',supplier:o.supplier||'',status:o.status||'Draft',lines:(o.lines||[]).map(l=>({...l})),notes:o.notes||'',discount:o.discount??'',q:'',dirty:false});poDelArm=false}
+const poLine=l=>(+l.qty||0)*(+l.price||0);
+const poTot=()=>{const sub=PO.lines.reduce((s,l)=>s+poLine(l),0),d=+PO.discount||0;return{sub,d,tot:Math.max(0,sub-d)}};
+const packTxt=i=>i?fmt(i.packSize,2)+' '+(i.unit||''):'';
+function vPO(){if(!PO.no)poNew();return top('Purchase order','Pick the items, set quantities and prices, then print it or send it — and mark it received to add it to stock',`<button class="ghost" data-poa="new">+ New order</button>`)+'<div class="pbg"><div class="card pb" id="poEd"></div><div class="card" id="poSide"></div></div>'}
 function poDraw(){
-  const e=$('#poEd');if(!e)return;const low=lowList();
-  if(!low.length){e.innerHTML='<div class="tw"><p class="empty">Nothing to order — every ingredient is above its reorder level.</p></div>';POG=[];return}
-  const g={};low.forEach(i=>{const k=String(i.supplier||'').trim()||'No supplier set';(g[k]=g[k]||[]).push(i)});
-  POG=Object.entries(g).sort((a,b)=>a[0].localeCompare(b[0]));
-  e.innerHTML=`<div class="kpis">${kpi('Items to order',low.length)}${kpi('Suppliers',POG.length)}${kpi('Estimated cost',`<span id="poAll"></span>`)}</div>`+
-  POG.map(([sup,items],gi)=>`<div class="card pb" style="margin-bottom:16px"><h2>${esc(sup)}</h2><div class="por poh"><span>Ingredient</span><span class="n">In stock / reorder at</span><span>Order (packs)</span><span class="n">Est. cost</span></div>`+
-    items.sort(byCatName).map(i=>`<div class="por"><span><b>${esc(i.name)}</b><small>${esc(fmt(i.packSize,2))} ${esc(i.unit||'')} per pack${+i.packPrice?' · '+fmt(i.packPrice,2)+' each':' · no price'}</small></span><span class="n">${fmt(i.stock,1)} / ${fmt(i.min,1)}</span>${inp('po_'+i.id,PO.q[i.id]??'',String(sugQ(i)),` data-po="${esc(i.id)}" aria-label="${esc(i.name)} to order"`)}<span class="n" id="pc_${esc(i.id)}"></span></div>`).join('')+
-    `<div class="pbtot"><span>Total</span><b id="pt_${gi}">0</b></div><label class="pochk"><input type="checkbox" id="pl_${gi}"> Also add the total as an expense when received</label><div class="tools" style="margin-top:10px"><button type="button" class="ghost" data-poa="copy" data-g="${gi}">Copy order</button><button type="button" data-poa="recv" data-g="${gi}">Received — add to stock</button></div></div>`).join('');
-  poCalc();
+  const e=$('#poEd');if(!e)return;const sups=[...new Set(list('ingredients').map(i=>String(i.supplier||'').trim()).concat(list('po').map(p=>String(p.supplier||'').trim())).filter(Boolean))].sort();
+  const rec=PO.status==='Received',low=lowList();
+  e.innerHTML=`<div class="poh2"><h2 style="margin:0">${PO.id?esc(PO.no):'New order'}</h2><span class="pill ${rec?'k':''}">${esc(PO.status)}</span></div>
+  <div class="pbh" style="margin-top:10px"><label>Order no.<input id="poNo" value="${esc(PO.no)}"></label><label>Date<input type="date" id="poDate" value="${esc(PO.date)}"></label><label>Supplier<input id="poSup" list="poSups" value="${esc(PO.supplier)}" placeholder="e.g. Juhayna"><datalist id="poSups">${sups.map(s=>`<option value="${esc(s)}">`).join('')}</datalist></label></div>
+  <h2 style="margin:18px 0 6px;font-size:15px">Add items</h2>
+  <input type="search" id="poQ" value="${esc(PO.q)}" placeholder="Search ingredients — type the first letters" autocomplete="off" aria-label="Search ingredients"><div id="poPick" class="wpick" hidden></div>
+  <div class="tools" style="margin-top:8px"><button type="button" class="ghost" data-poa="low">+ Everything low in stock${low.length?' ('+low.length+')':''}</button><button type="button" class="ghost" data-poa="custom">+ Other item (not in the list)</button></div>
+  <div class="pol polh"><span>Item</span><span>Qty</span><span>Unit price</span><span class="n">Total</span><span></span></div><div id="poLines"></div>
+  <div class="pbh" style="margin-top:12px"><label>Discount (${esc(C())})${inp('poDisc',PO.discount,'0')}</label><label>Notes<input id="poNotes" value="${esc(PO.notes)}" placeholder="e.g. deliver before 10 am"></label></div>
+  <div class="pbtot"><span>Total</span><b id="poTot">0</b></div><div id="poSub" class="mut" style="font-size:13px;margin-top:4px"></div>
+  <div class="tools" style="margin-top:14px"><button type="button" data-poa="save">${PO.id?'Save changes':'Save order'}</button><button type="button" class="ghost" data-poa="print">Print</button><button type="button" class="ghost" data-poa="copy">Copy for WhatsApp</button>${PO.id&&!rec?'<button type="button" class="ghost" data-poa="recvopen">Received…</button>':''}${PO.id?`<button type="button" class="ghost" data-poa="del" style="color:var(--bad);border-color:var(--bad)">${poDelArm?'Tap again to delete':'Delete'}</button>`:''}</div>
+  <div id="poRecv" class="porecv" hidden><b>Mark as received</b><label class="pochk"><input type="checkbox" id="poRStock" checked> Add the quantities to stock</label><label class="pochk"><input type="checkbox" id="poRPrice" checked> Update ingredient prices to these prices</label><label class="pochk"><input type="checkbox" id="poRExp"> Add the total as an expense (goes to Pre-opening before opening)</label><div class="tools" style="margin-top:8px"><button type="button" data-poa="recv">Confirm received</button><button type="button" class="ghost" data-poa="recvclose">Cancel</button></div></div>
+  ${rec?`<p class="sample">Received on ${esc(S.data.po[PO.id]&&S.data.po[PO.id].receivedOn||'')} — stock was updated then. Editing now won’t change stock again.</p>`:''}`;
+  poLinesDraw();poPickDraw();poCalc();
+}
+function poLinesDraw(){
+  const e=$('#poLines');if(!e)return;
+  e.innerHTML=PO.lines.length?PO.lines.map((l,i)=>{const g=l.ing?ing(l.ing):null;return `<div class="pol"><span><input data-pol="${i}" data-pok="name" value="${esc(l.name)}" aria-label="Item"><small>${g?esc(packTxt(g))+' per pack · in stock '+fmt(g.stock,1):'not in the ingredients list'}</small></span>${inp('pq'+i,l.qty,'0',` data-pol="${i}" data-pok="qty" aria-label="Quantity"`)}${inp('pp'+i,l.price,'0',` data-pol="${i}" data-pok="price" aria-label="Unit price"`)}<b class="n" id="plt${i}"></b><button type="button" data-porm="${i}" aria-label="Remove ${esc(l.name)}">✕</button></div>`}).join(''):'<p class="mut" style="margin:10px 0">No items yet — search above or add everything low in stock.</p>';
+}
+function poPickDraw(){
+  const e=$('#poPick');if(!e)return;const q=PO.q.trim().toLowerCase();if(!q){e.hidden=true;return}
+  const hits=list('ingredients').filter(i=>String(i.name).toLowerCase().split(/[\s(]+/).some(w=>w.startsWith(q))).sort(byCatName).slice(0,10);
+  e.hidden=false;e.innerHTML=hits.length?hits.map(i=>`<button type="button" class="pbi" data-popick="${esc(i.id)}"><span>${esc(i.name)}<small>${esc(packTxt(i))} · ${+i.packPrice?fmt(i.packPrice,2)+' '+esc(C()):'no price'}${PO.lines.some(l=>l.ing===i.id)?' · already in the order':''}</small></span></button>`).join(''):'<p class="mut" style="margin:8px 4px">Nothing matches — use “Other item”.</p>';
 }
 function poCalc(){
-  let all=0;POG.forEach(([,items],gi)=>{let t=0;items.forEach(i=>{const c=poQ(i)*(+i.packPrice||0);t+=c;const e=document.getElementById('pc_'+i.id);if(e)e.textContent=+i.packPrice?fmt(c):'—'});all+=t;const e=$('#pt_'+gi);if(e)e.textContent=fmt(t,2)+' '+C()});
-  const a=$('#poAll');if(a)a.textContent=fmt(all)+' '+C();
+  PO.lines.forEach((l,i)=>{const e=$('#plt'+i);if(e)e.textContent=fmt(poLine(l),2)});const t=poTot(),a=$('#poTot');if(a)a.textContent=fmt(t.tot,2)+' '+C();
+  const s=$('#poSub');if(s)s.textContent=PO.lines.length?`${PO.lines.length} item(s) · subtotal ${fmt(t.sub,2)}${t.d?' − discount '+fmt(t.d,2):''}`:'';
 }
-function poAct(a,gi){
-  const grp=POG[+gi];if(!grp)return;const [sup,items]=grp;
-  if(a==='copy'){const t=`Order — NOT BLACK\n${today()}\n${sup==='No supplier set'?'':'To: '+sup+'\n'}\n`+items.map(i=>`• ${i.name}: ${fmt(poQ(i))} × ${fmt(i.packSize,2)} ${i.unit||''}`).join('\n');
-    navigator.clipboard.writeText(t).then(()=>toast('Order copied — paste it in WhatsApp or email'),()=>toast('Copy was blocked'))}
-  else if(a==='recv'){
-    let tot=0;items.forEach(i=>{const q=poQ(i);tot+=q*(+i.packPrice||0);put('ingredients',i.id,{...i,stock:Math.round(((+i.stock||0)+q)*1000)/1000});delete PO.q[i.id]});
-    if($('#pl_'+gi)&&$('#pl_'+gi).checked&&tot>0){const c=cats('expCats').find(x=>/raw/i.test(x))||'';put('expenses',uid(),{date:today(),type:'Operating',category:c,desc:'Purchase order — '+sup,amount:Math.round(tot*100)/100,pay:'',paid:false,receipt:false,notes:'Added from Purchase order',created:Date.now()})}
-    poDraw();toast('Stock updated');
-  }
+function poAddIng(id,qty){const i=S.data.ingredients[id];if(!i)return;const ex=PO.lines.find(l=>l.ing===id);if(ex){ex.qty=String((+ex.qty||0)+(+qty||1));return}PO.lines.push({ing:id,name:i.name,qty:String(qty||1),price:+i.packPrice?String(i.packPrice):''});PO.dirty=true}
+function poDoc(){const t=poTot();return{no:PO.no.trim()||poNext(),date:PO.date||today(),supplier:PO.supplier.trim(),status:PO.status||'Draft',lines:PO.lines.filter(l=>String(l.name).trim()||l.ing).map(l=>({ing:l.ing||'',name:String(l.name).trim(),qty:+l.qty||0,price:+l.price||0})),notes:PO.notes.trim(),discount:PO.discount===''?'':+PO.discount,total:Math.round(t.tot*100)/100}}
+function poHtml(){
+  const d=poDoc(),t=poTot(),r=d.lines.map((l,i)=>{const g=l.ing?ing(l.ing):null;return `<tr><td>${i+1}</td><td>${esc(l.name)}${g?`<div class="s">${esc(packTxt(g))} per pack</div>`:''}</td><td class="n">${fmt(l.qty,2)}</td><td class="n">${fmt(l.price,2)}</td><td class="n">${fmt(l.qty*l.price,2)}</td></tr>`}).join('');
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(d.no)} — NOT BLACK</title><style>body{font-family:Inter,Arial,sans-serif;color:#111;margin:32px;font-size:14px}h1{margin:0;font-size:30px;letter-spacing:-.02em}.top{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #111;padding-bottom:14px}.k{color:#666;font-size:12px;text-transform:uppercase;letter-spacing:.06em}.meta{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:18px 0}.meta b{display:block;font-size:15px;margin-top:2px}table{width:100%;border-collapse:collapse}th{text-align:left;font-size:12px;color:#666;border-bottom:1px solid #999;padding:8px 6px}td{padding:8px 6px;border-bottom:1px solid #ddd;vertical-align:top}.n{text-align:right;font-variant-numeric:tabular-nums}.s{color:#777;font-size:12px}.tot{margin-left:auto;width:280px;margin-top:12px}.tot div{display:flex;justify-content:space-between;padding:4px 0}.tot .g{border-top:2px solid #111;font-weight:800;font-size:18px;padding-top:8px}.sig{display:flex;gap:40px;margin-top:60px}.sig div{flex:1;border-top:1px solid #999;padding-top:6px;color:#666;font-size:12px}@page{margin:14mm}</style></head><body>
+  <div class="top"><div><h1>NOT BLACK</h1><div class="k">Coffee shop</div></div><div style="text-align:right"><div class="k">Purchase order</div><h1 style="font-size:22px">${esc(d.no)}</h1></div></div>
+  <div class="meta"><div><span class="k">Date</span><b>${esc(d.date)}</b></div><div><span class="k">Supplier</span><b>${esc(d.supplier||'—')}</b></div><div><span class="k">Status</span><b>${esc(d.status)}</b></div></div>
+  <table><thead><tr><th>#</th><th>Item</th><th class="n">Qty</th><th class="n">Unit price</th><th class="n">Total</th></tr></thead><tbody>${r||'<tr><td colspan="5">No items</td></tr>'}</tbody></table>
+  <div class="tot"><div><span>Subtotal</span><span>${fmt(t.sub,2)}</span></div>${t.d?`<div><span>Discount</span><span>− ${fmt(t.d,2)}</span></div>`:''}<div class="g"><span>Total</span><span>${fmt(t.tot,2)} ${esc(C())}</span></div></div>
+  ${d.notes?`<p style="margin-top:20px"><span class="k">Notes</span><br>${esc(d.notes)}</p>`:''}
+  <div class="sig"><div>Prepared by</div><div>Received by</div><div>Supplier</div></div></body></html>`;
 }
-
+function poPrint(){const f=document.createElement('iframe');f.style.cssText='position:fixed;right:0;bottom:0;width:0;height:0;border:0';document.body.append(f);f.srcdoc=poHtml();f.onload=()=>{try{f.contentWindow.focus();f.contentWindow.print()}catch(x){toast('Printing was blocked')}setTimeout(()=>f.remove(),60000)}}
+function poAct(a,b){
+  if(a==='new'){poNew();poDraw();poSide();window.scrollTo(0,0);return}
+  if(a==='low'){const low=lowList().filter(i=>!PO.supplier.trim()||String(i.supplier||'').trim().toLowerCase()===PO.supplier.trim().toLowerCase());if(!low.length){toast(PO.supplier?'Nothing from this supplier is low':'Nothing is low in stock');return}low.forEach(i=>{if(!PO.lines.some(l=>l.ing===i.id))poAddIng(i.id,sugQ(i))});poLinesDraw();poCalc();toast(low.length+' item(s) added');return}
+  if(a==='custom'){PO.lines.push({ing:'',name:'',qty:'1',price:''});poLinesDraw();poCalc();const x=document.querySelector(`[data-pol="${PO.lines.length-1}"][data-pok="name"]`);if(x)x.focus();return}
+  if(a==='print'){if(!PO.lines.length){toast('Add items first');return}poPrint();return}
+  if(a==='copy'){const d=poDoc();if(!d.lines.length){toast('Add items first');return}const t=`*Purchase order ${d.no}* — NOT BLACK\n${d.date}${d.supplier?'\nTo: '+d.supplier:''}\n\n`+d.lines.map((l,i)=>`${i+1}. ${l.name} — ${fmt(l.qty,2)} × ${fmt(l.price,2)} = ${fmt(l.qty*l.price,2)}`).join('\n')+`\n\nTotal: ${fmt(d.total,2)} ${C()}${d.notes?'\n'+d.notes:''}`;navigator.clipboard.writeText(t).then(()=>toast('Copied — paste it in WhatsApp or email'),()=>toast('Copy was blocked'));return}
+  if(a==='save'){if(!PO.lines.length){toast('Add at least one item');return}const id=PO.id||uid(),old=S.data.po[id]||{created:Date.now()},d=poDoc();if(list('po').some(p=>p.id!==id&&p.no===d.no)){toast('Another order already has this number');return}put('po',id,{...old,...d});PO.id=id;PO.no=d.no;PO.dirty=false;poDraw();poSide();toast('Order saved');return}
+  if(a==='recvopen'){const r=$('#poRecv');if(r)r.hidden=false;return}
+  if(a==='recvclose'){const r=$('#poRecv');if(r)r.hidden=true;return}
+  if(a==='recv'){if(!PO.id||PO.status==='Received')return;const d=poDoc(),st=$('#poRStock').checked,pr=$('#poRPrice').checked,ex=$('#poRExp').checked;
+    d.lines.forEach(l=>{if(!l.ing)return;const i=S.data.ingredients[l.ing];if(!i)return;const u={...i};if(st)u.stock=Math.round(((+i.stock||0)+(+l.qty||0))*1000)/1000;if(pr&&+l.price>0)u.packPrice=+l.price;if(st||pr)put('ingredients',l.ing,u)});
+    if(ex&&d.total>0){const v={date:today(),type:'Operating',category:cats('expCats').find(x=>/raw/i.test(x))||'',desc:'Purchase order '+d.no+(d.supplier?' — '+d.supplier:''),amount:d.total,pay:'',paid:false,receipt:false,notes:'From purchase order '+d.no};if(preOpen(v.date))put('setup',uid(),{created:Date.now(),...exp2setup(v)});else put('expenses',uid(),{...v,created:Date.now()})}
+    put('po',PO.id,{...S.data.po[PO.id],...d,status:'Received',receivedOn:today()});PO.status='Received';poDraw();poSide();toast('Received — '+(st?'stock updated':'saved'));return}
+  if(a==='del'){if(!PO.id)return;if(!poDelArm){poDelArm=true;poDraw();return}del('po',PO.id);poNew();poDraw();poSide();toast('Order deleted');return}
+}
+function poSide(){
+  const e=$('#poSide');if(!e)return;const a=list('po').sort((x,y)=>String(y.date).localeCompare(String(x.date))||String(y.no).localeCompare(String(x.no)));
+  const open=a.filter(p=>p.status!=='Received'),low=lowList();
+  e.innerHTML=`<h2>Orders</h2>${a.length?`<input type="search" id="poFind" placeholder="Search orders…" autocomplete="off" style="margin-bottom:8px;width:100%">`+a.map(p=>`<button class="pbi${p.id===PO.id?' on':''}" data-poload="${esc(p.id)}" data-n="${esc((p.no+' '+(p.supplier||'')).toLowerCase())}"><span>${esc(p.no)}<small>${esc(p.supplier||'No supplier')} · ${esc(p.date||'')}</small></span><span class="n">${fmt(p.total)}<small><span class="pill ${p.status==='Received'?'k':''}" style="font-size:11px">${esc(p.status||'Draft')}</span></small></span></button>`).join(''):'<p class="mut">Saved orders show here.</p>'}
+  <div class="kpis k2" style="margin:14px 0 0">${kpi('Open orders',open.length,fmt(sum(open,'total'))+' '+esc(C()))}${kpi('Low in stock',low.length,low.length?'tap “Everything low in stock”':'all above reorder level')}</div>`;
+}
 /* ---------- break-even & payback ---------- */
 const BEK=['beFixed','beOther','beDays','beGP','beCups','beInvest'],BE={};
 function beAuto(){
@@ -1112,7 +1158,7 @@ const LIVE={
   'daily-sales':{ed:'#sdEd',init(){sdDraw();sdMonthDraw()},refresh(){sdCalc();sdMonthDraw()}},
   'stock-count':{ed:'#ccEd',init(){ccDraw();ccHist()},refresh(){ccCalc();ccHist()}},
   waste:{ed:'#wEd',init(){wDraw();wStats()},refresh(){wStats()}},
-  'purchase-order':{ed:'#poEd',init(){poDraw()},refresh(){poDraw()}},
+  'purchase-order':{ed:'#poEd',init(){poDraw();poSide()},refresh(){poSide()}},
   'break-even':{ed:'#beEd',init(){beDraw()},refresh(){beCalc()}},
   staff:{ed:'#pyEd',init(){pyDraw()},refresh(){pyDraw()}},
   prefs:{ed:'#ppl',init(){pplLoad()},refresh(){}},
@@ -1124,7 +1170,10 @@ function liveField(t){
   if(t.dataset.sq!=null){SD.q[t.dataset.sq]=t.value;sdCalc()}
   else if(id==='sdCash'){SD.cash=t.value;sdCalc()}else if(id==='sdCard'){SD.card=t.value;sdCalc()}else if(id==='sdNote')SD.note=t.value;
   else if(t.dataset.cc!=null){CC[t.dataset.cc]=t.value;ccCalc()}
-  else if(t.dataset.po!=null){PO.q[t.dataset.po]=t.value;poCalc()}
+  else if(t.dataset.pol!=null){const l=PO.lines[+t.dataset.pol];if(l){l[t.dataset.pok]=t.value;PO.dirty=true;poCalc()}}
+  else if(id==='poQ'){if(PO.q!==t.value){PO.q=t.value;poPickDraw()}}
+  else if(id==='poNo'){PO.no=t.value}else if(id==='poDate'){PO.date=t.value}else if(id==='poSup'){PO.supplier=t.value}else if(id==='poNotes'){PO.notes=t.value}else if(id==='poDisc'){PO.discount=t.value;poCalc()}
+  else if(id==='poFind'){const q=t.value.trim().toLowerCase();document.querySelectorAll('#poSide [data-poload]').forEach(b=>b.hidden=!!q&&!b.dataset.n.includes(q))}
   else if(BEK.includes(id)){BE[id]=t.value;beCalc()}
   else if(t.dataset.py!=null){(PY.rows[t.dataset.py]=PY.rows[t.dataset.py]||{})[t.dataset.pk]=t.value;pyCalc()}
 }
@@ -1373,9 +1422,10 @@ $('#view').addEventListener('click',e=>{
     else if(d.wedit){const w=S.data.waste[d.wedit];if(w){Object.assign(WS,{id:d.wedit,date:w.date,kind:w.menu?'menu':'ing',ref:w.menu||w.ing,qty:String(w.qty),reason:w.reason||'Other',who:w.who||'',note:w.note||'',q:''});wDraw();window.scrollTo(0,0)}}
     else if(d.wdel){if(ROLE==='view'){toast('View only');return}if(wDelArm!==d.wdel){wDelArm=d.wdel;wStats();return}const w=S.data.waste[d.wdel];wDelArm='';if(w){const u=w.usage||{},n={};Object.keys(u).forEach(k=>n[k]=-u[k]);del('waste',d.wdel);applyStock(n);if(WS.id===d.wdel)wAct('cancel');toast('Deleted — stock put back')}}
     return}
+  const pk=e.target.closest('[data-popick],[data-porm],[data-poload]');if(pk){if(pk.dataset.popick){poAddIng(pk.dataset.popick,1);PO.q='';const q=$('#poQ');if(q){q.value='';q.focus()}poPickDraw();poLinesDraw();poCalc()}else if(pk.dataset.porm!=null){PO.lines.splice(+pk.dataset.porm,1);poLinesDraw();poCalc()}else{poLoad(pk.dataset.poload);poDraw();poSide();window.scrollTo(0,0)}return}
   const sx=e.target.closest('[data-sx]');if(sx){const id=sx.dataset.sx,v=Math.max(0,(+SD.q[id]||0)+(+sx.dataset.d));SD.q[id]=v?String(v):'';const x=document.getElementById('sq_'+id);if(x)x.value=SD.q[id];sdCalc();return}
   const lx=e.target.closest('[data-sd],[data-sdday],[data-cca],[data-poa]');
-  if(lx){if(lx.dataset.sd)sdAct(lx.dataset.sd);else if(lx.dataset.sdday){sdLoad(lx.dataset.sdday);sdDraw();window.scrollTo(0,0)}else if(lx.dataset.cca)ccAct(lx.dataset.cca);else poAct(lx.dataset.poa,lx.dataset.g);return}
+  if(lx){if(lx.dataset.sd)sdAct(lx.dataset.sd);else if(lx.dataset.sdday){sdLoad(lx.dataset.sdday);sdDraw();window.scrollTo(0,0)}else if(lx.dataset.cca)ccAct(lx.dataset.cca);else poAct(lx.dataset.poa,lx);return}
   const pb=e.target.closest('[data-pb],[data-plrm],[data-pbload]');
   if(pb){if(pb.dataset.pb)pbAct(pb.dataset.pb,pb);else if(pb.dataset.plrm!=null){PB.lines.splice(+pb.dataset.plrm,1);if(!PB.lines.length)PB.lines.push({ing:'',qty:''});pbLinesDraw();pbCalc()}else{pbLoad(pb.dataset.pbload);pbDraw();pbListDraw();window.scrollTo(0,0)}return}
   const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act;
