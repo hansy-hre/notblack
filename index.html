@@ -32,6 +32,7 @@ header{background:var(--ink);color:var(--bg)}
 .brand{font-weight:800;font-size:clamp(28px,5vw,40px);letter-spacing:-.02em;line-height:1}
 .brand small{display:block;font-size:13px;font-weight:500;opacity:.65;letter-spacing:0;margin-top:6px}
 .hr{margin-inline-start:auto;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.hr select{background:var(--ink);color:var(--bg);border:1px solid color-mix(in srgb,var(--bg) 35%,transparent);border-radius:8px;padding:8px 10px;font-size:16px;min-height:40px}
 .hr input{background:transparent;color:var(--bg);border:1px solid color-mix(in srgb,var(--bg) 35%,transparent);border-radius:8px;padding:8px 10px;font-size:16px;color-scheme:dark}
 :root[data-theme=dark] .hr input,.hr input{color-scheme:light dark}
 #sync{font-size:13px;opacity:.7}
@@ -46,6 +47,21 @@ body.ro [data-act=add],body.ro [data-act=import],body.ro [data-act=edit],body.ro
 .pbo{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;font-size:14px;padding:10px 4px 0}.pbo span{color:var(--mut)}.pbo b{text-align:end;font-variant-numeric:tabular-nums}
 button.lnk{background:none;border:0;padding:0;min-height:0;color:var(--ink);text-decoration:underline;font:inherit;cursor:pointer}
 body.ro [data-oha],body.ro [data-ohrm]{display:none!important}
+.chart{width:100%;height:auto;display:block}.chart .cg{stroke:var(--line);stroke-width:1}.chart .ct{fill:var(--mut);font-size:11px;font-family:inherit}.chart .c0,.lg .c0{fill:var(--ink);background:var(--ink)}.chart .c1,.lg .c1{fill:color-mix(in srgb,var(--mut) 45%,var(--line));background:color-mix(in srgb,var(--mut) 45%,var(--line))}
+.lg{display:flex;gap:16px;font-size:13px;color:var(--mut);margin:-4px 0 6px}.lg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-inline-end:6px;vertical-align:-1px}
+.mchips{margin-top:-6px}.mchips small{font-size:10px;opacity:.7}
+.ponly{display:none}
+@media print{
+  :root{color-scheme:light!important}
+  header,nav,.subnav,.tools,.chips,.mchips,#toast,#sync,button,.mchips+p{display:none!important}
+  body{background:#fff!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .ponly{display:block;font-size:12px;color:#555;margin:0 0 6px}
+  .card,.tw{box-shadow:none!important;border:1px solid #ccc!important}.card{break-inside:avoid}tr{break-inside:avoid}
+  .scroll{max-height:none!important;overflow:visible!important}
+  main,#view{max-width:none!important;padding:0!important}
+  h1{font-size:26px}
+  @page{margin:14mm}
+}
 .login{max-width:420px;margin:40px auto}.login form{display:flex;gap:10px;margin-top:14px}.login input{flex:1;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:10px 12px;font-size:18px;color:var(--ink);letter-spacing:.1em}
 .alltime{display:flex;flex-wrap:wrap;gap:8px 28px;align-items:baseline;margin-bottom:16px}
 .alltime b{font-size:clamp(30px,5vw,44px);letter-spacing:-.02em;line-height:1}
@@ -58,7 +74,7 @@ nav button[aria-current=true]{opacity:1;background:var(--bg);color:var(--ink)}
 <header>
   <div class="hin">
     <div class="brand">NOT BLACK<small>Coffee shop manager · pre-opening</small></div>
-    <div class="hr"><span id="sync">Loading…</span><input type="month" id="mon" aria-label="Month"><button type="button" id="allm" aria-pressed="false">All months</button></div>
+    <div class="hr"><span id="sync">Loading…</span><select id="mon" aria-label="Month"></select><button type="button" id="allm" aria-pressed="false">All months</button></div>
   </div>
   <nav id="tabs" aria-label="Sections"></nav>
 </header>
@@ -350,6 +366,7 @@ $('#dlgForm').addEventListener('submit',e=>{
   const miss=(sp.req||[]).filter(k=>v[k]===''||v[k]==null);
   if(miss.length){toast('Please fill: '+miss.map(k=>cur.fs.find(f=>f.k===k).l).join(', '));return}
   if(sp.x)Object.assign(v,sp.x.get());
+  const dm=String(v.date||'').slice(0,7);if(isClosed(dm)&&!cur.okClosed&&!confirm(mLab(dm)+' is closed. Save this change to a closed month anyway?'))return;cur.okClosed=true;
   const id=cur.id||uid();
   put(cur.col,id,{...(cur.id?S.data[cur.col][cur.id]:{created:Date.now()}),...v});
   dlg.close();toast('Saved');
@@ -383,13 +400,38 @@ function bars(rows){
   if(!rows.length)return '<p class="empty">Nothing recorded yet.</p>';
   return rows.map(([l,v])=>`<div class="bar"><span>${esc(l)}</span><div class="t"><div style="width:${(v/mx*100).toFixed(1)}%"></div></div><span class="n">${fmt(v)}</span></div>`).join('');
 }
+const fk=n=>Math.abs(n)>=1e6?fmt(n/1e6,1)+'M':Math.abs(n)>=1e3?fmt(n/1e3,0)+'k':fmt(n);
+function colChart(labels,series,o={}){
+  const W=o.w||560,H=o.h||220,pl=44,pb=24,pt=12,n=labels.length,mx=Math.max(0,...series.flatMap(s=>s.v));
+  if(!n||!mx)return `<p class="empty">${o.empty||'Nothing recorded yet.'}</p>`;
+  const mag=10**Math.floor(Math.log10(mx/4)),stp=[1,2,2.5,5,10].map(k=>k*mag).find(s=>mx/s<=4)||mag*10,topv=Math.ceil(mx/stp)*stp,ih=H-pt-pb,gw=(W-pl-6)/n,bw=Math.max(2,Math.min(26,(gw*0.75)/series.length));
+  let g='';for(let v=0;v<=topv+1e-9;v+=stp){const y=pt+ih*(1-v/topv);g+=`<line x1="${pl}" x2="${W}" y1="${y}" y2="${y}" class="cg"/><text x="${pl-6}" y="${y+4}" class="ct" text-anchor="end">${fk(v)}</text>`}
+  const ev=n>16?Math.ceil(n/10):1;
+  labels.forEach((l,i)=>{const x0=pl+i*gw+(gw-bw*series.length)/2;series.forEach((s,j)=>{const v=s.v[i]||0,h=ih*v/topv;if(v>0)g+=`<rect x="${(x0+j*bw).toFixed(1)}" y="${(pt+ih-h).toFixed(1)}" width="${(bw-1).toFixed(1)}" height="${h.toFixed(1)}" class="c${j}" rx="2"><title>${esc(l)} · ${esc(s.name)}: ${fmt(v)}</title></rect>`});
+    if(i%ev===0)g+=`<text x="${(pl+i*gw+gw/2).toFixed(1)}" y="${H-6}" class="ct" text-anchor="middle">${esc(l)}</text>`});
+  return (series.length>1?`<div class="lg">${series.map((s,j)=>`<span><i class="c${j}"></i>${esc(s.name)}</span>`).join('')}</div>`:'')+`<svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="${esc(o.aria||'Chart')}">${g}</svg>`;
+}
+function topDrinks(sl){const by={};sl.forEach(s=>(s.lines||[]).forEach(l=>{const m=S.data.menu[l.menu];if(isAddon(m||{}))return;const k=l.menu||l.name;(by[k]=by[k]||{name:(m&&m.name)||l.name,q:0,rev:0});by[k].q+=+l.qty||0;by[k].rev+=(+l.qty||0)*(+l.price||0)}));return Object.values(by).sort((a,b)=>b.q-a.q)}
+function dashCharts(){
+  const y=+(S.month||curM()).slice(0,4),ms=Array.from({length:12},(_,i)=>y+'-'+pad(i+1));
+  const bym=(c,k)=>ms.map(m=>sum(list(c).filter(x=>String(x.date||'').startsWith(m)),k));
+  const sales=bym('sales','revenue'),exps=bym('expenses','amount').map((v,i)=>v+bym('barista','out')[i]);
+  const ch1=colChart(ms.map(m=>mLab(m).slice(0,3)),[{name:'Sales',v:sales},{name:'Expenses',v:exps}],{aria:'Sales and expenses by month',empty:'No sales or expenses in '+y+' yet.'});
+  let ch2='';if(S.month){const [yy,mm]=S.month.split('-').map(Number),nd=new Date(yy,mm,0).getDate(),ds=Array.from({length:nd},(_,i)=>S.month+'-'+pad(i+1)),sv=ds.map(d=>+((S.data.sales[d]||{}).revenue)||0);
+    const dx=ds.map(d=>sum(list('expenses').filter(e=>e.date===d),'amount')+sum(list('barista').filter(e=>e.date===d),'out'));
+    ch2=colChart(ds.map(d=>String(+d.slice(8))),[{name:'Sales',v:sv},{name:'Expenses',v:dx}],{w:1180,h:240,aria:'Daily sales and expenses',empty:'Nothing recorded in '+monthLabel()+' yet.'})}
+  const td=topDrinks(inM(list('sales'))).slice(0,8),mq=Math.max(1,...td.map(t=>t.q));
+  const top8=td.length?td.map((t,i)=>`<div class="bar" style="grid-template-columns:minmax(0,10em) minmax(0,1fr) minmax(0,8em)"><span><b>${i+1}.</b> ${esc(t.name)}</span><div class="t"><div style="width:${(t.q/mq*100).toFixed(1)}%"></div></div><span class="n">${fmt(t.q)} sold<br><small class="mut">${fmt(t.rev)} ${esc(C())}</small></span></div>`).join(''):'<p class="empty">Shows once you record daily sales.</p>';
+  return `<div class="grid2"><div class="card"><h2>Sales vs expenses · ${y}</h2>${ch1}<p class="mut" style="font-size:12px;margin:6px 0 0">Expenses = expenses + drawer purchases (pre-opening not included).</p></div><div class="card"><h2>Best-selling drinks · ${esc(monthLabel())}</h2>${top8}</div></div>`+
+  (S.month?`<div class="card" style="margin-bottom:16px"><h2>Day by day · ${esc(monthLabel())}</h2>${ch2}</div>`:'');
+}
 function table(cols,rows,col,empty){
   if(!rows.length)return `<div class="tw"><p class="empty">${empty||'Nothing here yet.'}</p></div>`;
   return `<div class="tw scroll"><table><thead><tr>${cols.map(c=>`<th class="${c.n?'n':''}">${esc(c.h)}</th>`).join('')}${col?'<th></th>':''}</tr></thead><tbody>${rows.map(r=>`<tr data-s="${esc(cols.map(c=>c.s?c.s(r):'').join(' ').toLowerCase())}">${cols.map(c=>`<td class="${c.n?'n':''}">${c.f(r)}</td>`).join('')}${col?`<td class="n"><button class="ed" data-act="edit" data-col="${col}" data-id="${esc(r.id)}">Edit</button></td>`:''}</tr>`).join('')}</tbody></table></div>`;
 }
 const addBtn=(col,label)=>`<button data-act="add" data-col="${col}">+ ${esc(label)}</button>`;
 const search=ph=>`<input type="search" id="q" placeholder="${esc(ph)}" aria-label="Search">`;
-const top=(title,sub,right)=>`<div class="top"><div><h1>${title}</h1><p class="mut">${sub}</p></div><div class="tools">${right||''}</div></div>`;
+const top=(title,sub,right)=>`<p class="ponly">NOT BLACK · ${esc(monthLabel())} · printed ${esc(today())}</p><div class="top"><div><h1>${title}</h1><p class="mut">${sub}</p></div><div class="tools">${right||''}</div></div>`;
 const dt=d=>d?esc(d):'<span class="mut">—</span>';
 
 /* ---------- views ---------- */
@@ -425,7 +467,7 @@ function vDash(){
   ];
   const bad=checks.filter(c=>!c[0]).length;
   const aSet=sum(list('setup'),'actual'),aAll=aExp+aSet+aB+aK;
-  return `
+  return top('Dashboard',esc(monthLabel())+' '+stPill(S.month),printBtn)+`
   <div class="card alltime"><div><span class="mut">Spent so far · all time</span><br><b>${fmt(aAll,2)}</b> <span class="mut">${esc(C())}</span></div>
     <ul><li>Pre-opening <b>${fmt(aSet,2)}</b></li><li>Expenses <b>${fmt(aExp,2)}</b></li><li>Drawer purchases <b>${fmt(aB,2)}</b></li></ul></div>
   <div class="hero">
@@ -439,6 +481,7 @@ function vDash(){
     ${kpi('Waste cost',money(wCost))}
     ${(()=>{if(!list('recurring').length&&!list('installments').length)return '';const c=comParts();return kpi('Rent & installments due',money(c.due-c.paid),'paid '+fmt(c.paid)+' of '+fmt(c.due)+(c.nLate?' · '+c.nLate+' overdue':''))+kpi('Installments left',money(c.owed),c.plans.length+' plan(s)')})()}${kpi('Avg. menu cost %',isFinite(avgCp)?pct(avgCp):'—',costed.length+' item(s) costed')}${kpi('Stock value',money(stockVal),low.length+' low')}
   </div>
+  ${dashCharts()}
   <div class="grid2">
     <div class="card"><h2>Where the money went</h2>${bars(catRows)}</div>
     <div class="card"><h2>Checks ${bad?`<span class="pill x">${bad} to fix</span>`:'<span class="pill k">All clear</span>'}</h2>
@@ -578,13 +621,15 @@ function vReport(){
   const sl=byDate(inM(list('sales')),1);
   const by={};ex.forEach(e=>{const k=e.category||'Uncategorized';by[k]=(by[k]||0)+(+e.amount||0)});su.forEach(s=>{const k='Pre-opening · '+(s.category||'Other');by[k]=(by[k]||0)+(+s.actual||0)});
   if(bOut)by['Drawer purchases']=bOut;if(kOut)by['Kitchen']=kOut;
-  const ms=monthsWithData();
-  const chips=`<div class="chips">${ms.map(m=>`<button class="${m===S.month?'':'ghost'}" data-act="month" data-m="${m}">${esc(mLab(m))}</button>`).join('')}<button class="${S.month?'ghost':''}" data-act="month" data-m="">All months</button></div>`;
+  const ms=new Set(monthsWithData()),ys=monYears(),ry=S.repYear||(S.month?+S.month.slice(0,4):new Date().getFullYear());
+  const chips=`<div class="chips">${ys.map(y=>`<button class="${y===ry?'':'ghost'}" data-act="repyear" data-y="${y}">${y}</button>`).join('')}</div><div class="chips mchips">${Array.from({length:12},(_,i)=>{const m=ry+'-'+pad(i+1);return `<button class="${m===S.month?'':'ghost'}" data-act="month" data-m="${m}" title="${esc(mState(m))}">${esc(mLab(m).slice(0,3))}${ms.has(m)?' •':''}${isClosed(m)?' <small>✓</small>':''}</button>`}).join('')}<button class="${S.month?'ghost':''}" data-act="month" data-m="">All months</button></div><p class="mut" style="font-size:12px;margin:-6px 0 14px">• has entries · ✓ closed (the month is over)</p>`;
+  const td=topDrinks(sl);
   const sec=(t,tot,html)=>`<h2 style="margin:26px 0 10px">${t} <span class="mut" style="font-weight:500;font-size:15px">· ${fmt(tot,2)} ${esc(C())}</span></h2>${html}`;
-  return top('Month report',esc(monthLabel())+' — everything that happened in this month',`<button class="ghost" data-act="copyrep">Copy report</button>`)+chips+
+  return top('Month report',esc(monthLabel())+' — everything that happened in this month '+stPill(S.month),printBtn+`<button class="ghost" data-act="copyrep">Copy report</button>`)+chips+
   `<div class="kpis">${kpi('Sales',money(sum(sl,'revenue')),'Gross profit '+fmt(sum(sl,'gp')))}${kpi('Total spent',money(grand),'incl. pre-opening')}${kpi('Pre-opening',money(sa))}${kpi('Fixed',money(fixed))}${kpi('Operating',money(op))}${kpi('Drawer purchases',money(bOut))}${kpi('Waste',money(w))}</div>`+
   `<div class="card"><h2>Where the money went</h2>${bars(Object.entries(by).sort((a,b)=>b[1]-a[1]))}</div>`+
   sec('Sales',sum(sl,'revenue'),table([{h:'Day',f:r=>dt(r.date)},{h:'Items',n:1,f:r=>fmt(r.cups)},{h:'Revenue',n:1,f:r=>fmt(r.revenue,2)},{h:'Cost',n:1,f:r=>fmt(r.cost,2)},{h:'Gross profit',n:1,f:r=>fmt(r.gp,2)},{h:'Cash',n:1,f:r=>fmt(r.cash,2)},{h:'Card',n:1,f:r=>fmt(r.card,2)}],sl,'','No sales recorded in this month.'))+
+  sec('Best-selling drinks',sum(td,'rev'),table([{h:'#',f:(r)=>String(td.indexOf(r)+1)},{h:'Drink',f:r=>esc(r.name)},{h:'Sold',n:1,f:r=>fmt(r.q)},{h:'Revenue',n:1,f:r=>fmt(r.rev,2)},{h:'Share',n:1,f:r=>pct(sum(td,'rev')?r.rev/sum(td,'rev'):NaN)}],td,'','No drinks sold in this month.'))+
   sec('Pre-opening',sa,table([{h:'Date',f:r=>dt(r.date)},{h:'Item',f:r=>esc(r.item)},{h:'Category',f:r=>esc(r.category)},{h:'Status',f:r=>esc(r.status)},{h:'Budget',n:1,f:r=>fmt(r.budget,2)},{h:'Spent',n:1,f:r=>fmt(r.actual,2)},{h:'Notes',f:r=>esc(r.notes)}],su,'setup','No pre-opening items dated in this month.'))+
   sec('Expenses',fixed+op,table([{h:'Date',f:r=>dt(r.date)},{h:'Type',f:r=>esc(r.type)},{h:'Category',f:r=>esc(r.category)},{h:'Description',f:r=>esc(r.desc)},{h:'Amount',n:1,f:r=>fmt(r.amount,2)},{h:'Payment',f:r=>esc(r.pay)},{h:'Notes',f:r=>esc(r.notes)}],ex,'expenses','No expenses in this month.'))+
   sec('Bought from the drawer',bOut,table([{h:'Date',f:r=>dt(r.date)},{h:'Category',f:r=>esc(r.category)},{h:'What',f:r=>esc(r.note)},{h:'Paid',n:1,f:r=>+r.out?fmt(r.out,2):''},{h:'Cash added',n:1,f:r=>+r.in?fmt(r.in,2):''}],ba,'barista','Nothing bought from the drawer.'))+
@@ -800,6 +845,7 @@ function sdAct(a){
   if(a==='prev'||a==='next'){sdLoad(shiftDay(SD.date,a==='prev'?-1:1));sdDraw()}
   else if(a==='save'){
     if(!SD.date){toast('Pick a day');return}
+    if(isClosed(SD.date.slice(0,7))&&!confirm(mLab(SD.date.slice(0,7))+' is closed. Save sales to a closed month anyway?'))return;
     const vat=VAT(),cur=S.data.sales[SD.date];
     const lines=menuAll().filter(m=>+SD.q[m.id]>0).map(m=>({menu:m.id,name:m.name,qty:+SD.q[m.id],price:m.price,cost:Math.round(m.cost*100)/100}));
     if(!lines.length&&!cur){toast('Type at least one quantity');return}
@@ -1108,7 +1154,7 @@ function vPL(){
     if(mode==='cmp'){const d=vals[1]-vals[0];last=r.pc?(isFinite(d)?(d>0?'+':'')+fmt(d*100,1)+' pts':'—'):(Math.abs(d)<0.005?'–':(d>0?'+':'−')+fmt(Math.abs(d)))}else last=cell(r,r.f(T));
     return `<tr class="${r.b===2?'plnp':r.b?'plb':''}${r.memo?' plm':''}"><td class="${r.i?'pli':''}">${esc(r.l)}</td>${vals.map(v=>`<td class="n${!r.pc&&v<0?' plneg':''}">${cell(r,v)}</td>`).join('')}<td class="n plc">${last}</td></tr>`}).join('');
   const chg=prev?cur.np-prev.np:NaN;
-  return top('P&amp;L',(mode==='cmp'?esc(monthLabel())+' compared with '+esc(mLab(ms[0])):'Month by month')+' · profit and loss',`<button class="ghost" data-act="copypl">Copy P&amp;L</button>`)+
+  return top('P&amp;L',(mode==='cmp'?esc(monthLabel())+' compared with '+esc(mLab(ms[0])):'Month by month')+' · profit and loss',printBtn+`<button class="ghost" data-act="copypl">Copy P&amp;L</button>`)+
   `<div class="hero"><div class="card"><span class="mut">Net profit · ${esc(mode==='cmp'?monthLabel():'all months shown')}</span><div class="big ${ (mode==='cmp'?cur.np:T.np)<0?'bad':''}">${acc(mode==='cmp'?cur.np:T.np)}</div><span class="mut">${esc(C())} · net margin ${pct(mode==='cmp'?cur.nm:T.nm)}${mode==='cmp'&&isFinite(chg)?' · '+(chg>=0?'up ':'down ')+fmt(Math.abs(chg))+' vs '+esc(mLab(ms[0])):''}</span></div>
    <div class="card">${mode==='all'?'<h2>Net profit by month</h2>'+P.map(p=>`<div class="bar"><span>${esc(mLab(p.m))}</span><div class="t"><div class="${p.np<0?'neg':''}" style="width:${(Math.abs(p.np)/Math.max(1,...P.map(x=>Math.abs(x.np)))*100).toFixed(1)}%"></div></div><span class="n ${p.np<0?'bad':''}">${acc(p.np)}</span></div>`).join(''):`<div class="kpis k2" style="margin:0">${kpi('Net sales',money(cur.net))}${kpi('Gross profit',money(cur.gp),pct(cur.gm))}${kpi('Expenses',money(cur.tOp))}${kpi('Opening costs',money(cur.open))}</div>`}</div></div>`+
   `<div class="tw scroll"><table class="pl"><thead><tr><th></th>${head.map(h=>`<th class="n">${esc(h)}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table></div>`+
@@ -1211,6 +1257,8 @@ $('#view').addEventListener('click',e=>{
   else if(a==='pbopen'){pbLoad(b.dataset.id||'');go('pricing')}
   else if(a==='logout'){logout('Signed out')}
   else if(a==='copypl'){navigator.clipboard.writeText(plText()).then(()=>toast('P&L copied'),()=>toast('Copy was blocked'))}
+  else if(a==='print'){const t=document.title;document.title='NOT BLACK — '+(VIEWS[S.tab]||['Report'])[0]+' — '+monthLabel();window.print();setTimeout(()=>document.title=t,500)}
+  else if(a==='repyear'){S.repYear=+b.dataset.y;S.built='';render()}
   else if(a==='copyrep'){navigator.clipboard.writeText(reportText()).then(()=>toast('Report copied'),()=>toast('Copy was blocked'))}
   else if(a==='card'){S.cardId=b.dataset.id;go('cost-card')}
   else if(a==='stock'){const i=S.data.ingredients[b.dataset.id];if(i)put('ingredients',i.id,{...i,stock:Math.max(0,(+i.stock||0)+(+b.dataset.d))})}
@@ -1219,7 +1267,13 @@ $('#view').addEventListener('click',e=>{
   else if(a==='copy'){navigator.clipboard.writeText(JSON.stringify(S.data,null,1)).then(()=>toast('Backup copied'),()=>toast('Copy was blocked'))}
 });
 $('#mon').value=S.month;
-function syncMon(){$('#mon').value=S.month;$('#allm').setAttribute('aria-pressed',String(!S.month))}
+const curM=()=>ym(new Date()),isClosed=m=>!!m&&m<curM(),mState=m=>!m?'':m<curM()?'Closed':m===curM()?'Open':'Upcoming';
+function monYears(){const y=new Set([2026,2027,new Date().getFullYear()]);monthsWithData().forEach(m=>y.add(+m.slice(0,4)));if(S.month)y.add(+S.month.slice(0,4));return [...y].sort()}
+function monOpts(){const s=$('#mon');if(!s)return;const ys=monYears(),key=ys.join()+curM();if(s.dataset.k!==key){s.dataset.k=key;
+  s.innerHTML='<option value="">All months</option>'+ys.map(y=>`<optgroup label="${y}">${Array.from({length:12},(_,i)=>{const m=y+'-'+pad(i+1);return `<option value="${m}">${esc(mLab(m))}${m<curM()?' · closed':m===curM()?' · now':''}</option>`}).join('')}</optgroup>`).join('')}}
+const stPill=m=>m?`<span class="pill ${isClosed(m)?'':'k'}" title="${isClosed(m)?'This month is over — it is closed. Changes to it ask first.':''}">${esc(mState(m))}</span>`:'';
+const printBtn='<button class="ghost" data-act="print">Print</button>';
+function syncMon(){monOpts();$('#mon').value=S.month;$('#allm').setAttribute('aria-pressed',String(!S.month))}
 $('#mon').addEventListener('change',e=>{S.month=e.target.value||'';syncMon();S.built='';render()});
 $('#allm').addEventListener('click',()=>{S.month=S.month?'':ym(new Date());syncMon();S.built='';render()});
 addEventListener('hashchange',()=>go(location.hash.slice(1)));
