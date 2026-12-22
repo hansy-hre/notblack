@@ -77,7 +77,7 @@ body.ro [data-oha],body.ro [data-ohrm]{display:none!important}
 .pbgh+.pbi{border-top:0}
 .seg2{display:flex;gap:6px}.seg2 button{flex:1;min-height:44px}.wpick{margin-top:6px;max-height:300px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:0 8px}.wsel{display:flex;justify-content:space-between;align-items:center;gap:10px;border:1px solid var(--ink);border-radius:10px;padding:10px 12px;background:var(--soft)}.wsel small{display:block;color:var(--mut);font-size:12px}.wsel b{font-size:17px}
 .wr button{min-height:38px}.wact{display:flex;gap:6px;justify-content:flex-end}
-.ppl{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1.3fr) auto;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}.pplh{font-size:12px;color:var(--mut);font-weight:600}.pplpg{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;padding:2px 0 6px}.pplpg[hidden]{display:none}.pplpg label{display:flex!important;flex-direction:row!important;gap:6px;align-items:center;font-size:13px;color:var(--ink)}.pplpg input[type=checkbox]{width:18px!important;height:18px!important;min-height:0!important;margin:0;padding:0}body.cash #mon,body.cash #allm{display:none!important}.lgp td,.lgp th{white-space:nowrap}.pplc{display:flex;gap:4px}.pplc .ed{min-width:36px}.pplb{display:flex;gap:6px;justify-content:flex-end;align-items:center}.pplnew{border:1px dashed var(--line);border-radius:10px;padding:8px}
+.ppl{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1.3fr) auto;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}.pplh{font-size:12px;color:var(--mut);font-weight:600}.pplpg{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;padding:2px 0 6px}.pplpg[hidden]{display:none}.pplpg label{display:flex!important;flex-direction:row!important;gap:6px;align-items:center;font-size:13px;color:var(--ink)}.pplpg input[type=checkbox]{width:18px!important;height:18px!important;min-height:0!important;margin:0;padding:0}body.cash #mon,body.cash #allm{display:none!important}body.off #sync{background:#b42318;color:#fff;padding:4px 10px;border-radius:999px;font-weight:600}.lgp td,.lgp th{white-space:nowrap}.pplc{display:flex;gap:4px}.pplc .ed{min-width:36px}.pplb{display:flex;gap:6px;justify-content:flex-end;align-items:center}.pplnew{border:1px dashed var(--line);border-radius:10px;padding:8px}
 @media(max-width:700px){.ppl{grid-template-columns:1fr 1fr}.pplh{display:none}}
 .poh2{display:flex;align-items:center;gap:10px;justify-content:space-between}
 .pol{display:grid;grid-template-columns:minmax(0,1fr) 90px 110px 90px 40px;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px}.pol small{display:block;color:var(--mut);font-size:12px;margin-top:2px}.pol button{min-height:40px;padding:0;background:transparent;color:var(--ink);border-color:var(--line)}.polh{font-size:12px;color:var(--mut);font-weight:600;margin-top:14px}
@@ -267,23 +267,24 @@ const API='https://script.google.com/macros/s/AKfycbxKmX6OdK_602V7AYyB7buGTZuuZD
 const QK='notblack-queue',CK='notblack-code';
 let CODE='',USER='',REV='',Q=[],flushing=false,ROLE='edit',PAGES=[];
 try{CODE=localStorage.getItem(CK)||'';USER=localStorage.getItem(CK+'-user')||'';Q=JSON.parse(localStorage.getItem(QK)||'[]');ROLE=localStorage.getItem(CK+'-role')||'edit';PAGES=JSON.parse(localStorage.getItem(CK+'-pages')||'[]')}catch(e){}
-function applyRole(r,pg){if(r)ROLE=r;if(pg)PAGES=pg;if(ROLE!=='cashier')PAGES=[];try{localStorage.setItem(CK+'-role',ROLE);localStorage.setItem(CK+'-pages',JSON.stringify(PAGES))}catch(e){}document.body.classList.toggle('ro',ROLE==='view');document.body.classList.toggle('cash',ROLE==='cashier');if(ROLE==='cashier'&&S&&S.tab&&!allowed(S.tab))go(PAGES[0]||'pos')}
+function applyRole(r,pg){if(r)ROLE=r;if(pg)PAGES=pg;if(ROLE!=='cashier')PAGES=[];try{localStorage.setItem(CK+'-role',ROLE);localStorage.setItem(CK+'-pages',JSON.stringify(PAGES))}catch(e){}document.body.classList.toggle('ro',ROLE==='view');document.body.classList.toggle('cash',ROLE==='cashier');if(ROLE==='cashier'&&S&&S.tab&&!allowed(S.tab))try{go(PAGES[0]||'pos')}catch(e){}}
 const allowed=t=>ROLE!=='cashier'||PAGES.includes(t);
 const syncLabel=()=>(ROLE==='view'?'View only · ':ROLE==='cashier'?'Cashier · ':'Saved · ')+USER;
 function loadLocal(){try{const j=JSON.parse(localStorage.getItem(LK)||'{}');COLS.forEach(c=>S.data[c]=j[c]||{})}catch(e){}}
 function saveLocal(){try{localStorage.setItem(LK,JSON.stringify(S.data));localStorage.setItem(QK,JSON.stringify(Q))}catch(e){}}
-function setSync(t){const e=$('#sync');if(e)e.textContent=t}
+function setSync(t){const e=$('#sync');if(e)e.textContent=t;document.body.classList.toggle('off',/^Offline/.test(t||''))}
+const offLbl=()=>'Offline — '+(Q.length?Q.length+' change(s) kept on this device, sent when the internet is back':'working from this device');
 function toast(t,ms){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),ms||2600)}
 async function apiGet(p){const r=await fetch(API+'?'+new URLSearchParams({...p,code:CODE}),{cache:'no-store'});return r.json()}
 async function apiPost(b){const r=await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({...b,code:CODE})});return r.json()}
-function put(col,id,obj){if(ROLE==='view'){toast('View only — you can’t change data');return}const pv=S.data[col][id];obj={...obj,id,updated:Date.now()};S.data[col][id]=obj;Q.push({op:'put',col,id,doc:obj,base:pv?pv.updated??null:null});saveLocal();render();flushSoon()}
+function put(col,id,obj,ds){if(ROLE==='view'){toast('View only — you can’t change data');return}const pv=S.data[col][id];obj={...obj,id,updated:Date.now()};S.data[col][id]=obj;Q.push({op:'put',col,id,doc:obj,base:pv?pv.updated??null:null,...(typeof ds==='number'?{ds}:{})});saveLocal();render();flushSoon()}
 function del(col,id){if(ROLE==='view'){toast('View only — you can’t change data');return}const pv=S.data[col][id];delete S.data[col][id];Q.push({op:'del',col,id,base:pv?pv.updated??null:null});saveLocal();render();flushSoon()}
 function putMany(col,items){if(ROLE==='view'){toast('View only');return}items.forEach(([id,o])=>{const pv=S.data[col][id],d={...o,id,updated:Date.now()};S.data[col][id]=d;Q.push({op:'put',col,id,doc:d,base:pv?pv.updated??null:null})});saveLocal();render();flushSoon()}
-function flushSoon(){setSync('Saving…');clearTimeout(flushSoon.t);flushSoon.t=setTimeout(flush,500)}
+function flushSoon(){setSync(navigator.onLine===false?offLbl():'Saving…');clearTimeout(flushSoon.t);flushSoon.t=setTimeout(flush,500)}
 async function flush(){
   if(flushing||!Q.length||!CODE)return;flushing=true;const ops=Q.slice();
   try{const j=await apiPost({action:'batch',ops});if(!j.ok&&j.error==='view_only'){Q=[];saveLocal();applyRole('view');setSync(syncLabel());toast('View only — changes were not saved');loadAll();return}if(!j.ok&&j.error==='not_allowed'){Q=[];saveLocal();toast('Your access doesn’t allow this change — it was not saved',6000);loadAll();return}if(!j.ok)throw new Error(j.error);Q=Q.slice(ops.length);REV=j.rev;saveLocal();setSync(Q.length?'Saving…':syncLabel());if(j.warns&&j.warns.length){const w=j.warns[0];toast(`⚠ ${w.sec} · “${w.item}”: someone else changed it at the same time — your version was saved over theirs. Check Settings → Activity log.`+(j.warns.length>1?` (+${j.warns.length-1} more)`:''),9000)}}
-  catch(e){setSync('Not saved yet — retrying');setTimeout(flush,6000)}
+  catch(e){setSync(navigator.onLine===false?offLbl():'Not saved yet — retrying');setTimeout(flush,6000)}
   finally{flushing=false;if(Q.length)flushSoon()}
 }
 const devName=()=>{const u=navigator.userAgent;const d=/iPad/.test(u)?'iPad':/iPhone/.test(u)?'iPhone':/Android/.test(u)?(/Mobile/.test(u)?'Android phone':'Android tablet'):/Windows/.test(u)?'Windows':/Mac/.test(u)?'Mac':'Other';const b=/Edg\//.test(u)?'Edge':/Chrome\//.test(u)?'Chrome':/Safari\//.test(u)?'Safari':/Firefox\//.test(u)?'Firefox':'';return d+(b?' · '+b:'')};
@@ -297,7 +298,10 @@ async function loadAll(){
   const first=!S.ready;S.ready=true;setSync(syncLabel());if(first)S.built='';render();
 }
 async function poll(){if(document.hidden||Q.length||flushing||!CODE||!S.ready)return;try{const j=await apiGet({action:'rev'});if(j.ok&&j.rev!==REV)await loadAll()}catch(e){}}
-setInterval(poll,20000);document.addEventListener('visibilitychange',()=>{if(!document.hidden){poll();flush()}});
+setInterval(poll,20000);
+addEventListener('online',()=>{setSync(Q.length?'Back online — sending…':'Back online');flush();poll();if(!S.ready&&CODE)loadAll().catch(()=>{})});
+addEventListener('offline',()=>setSync(offLbl()));
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});document.addEventListener('visibilitychange',()=>{if(!document.hidden){poll();flush()}});
 function showLogin(msg){
   S.ready=false;setSync('');
   $('#view').innerHTML=`<div class="card login"><h1>Sign in</h1><p class="mut">Type your access code to open the NOT BLACK app.</p><form id="loginF"><input id="loginC" inputmode="numeric" autocomplete="off" placeholder="Access code" aria-label="Access code"><button type="submit">Open</button></form><p class="bad" id="loginE">${esc(msg||'')}</p></div>`;
@@ -315,7 +319,7 @@ document.addEventListener('submit',async e=>{
 applyRole();
 if(!CODE)showLogin();
 else{loadLocal();if(Object.values(S.data).some(o=>Object.keys(o).length)){S.ready=true;setSync('Updating…')}
-  loadAll().catch(()=>{if(S.ready)setSync('Offline — showing the last saved copy');else $('#view').innerHTML='<p class="empty">Could not connect. Check the internet and reload.</p>'});flush()}
+  loadAll().catch(()=>{if(S.ready)setSync(offLbl());else $('#view').innerHTML='<p class="empty">Could not connect. Check the internet and reload.</p>'});flush()}
 
 /* ---------- calculations ---------- */
 const UF={kg:1000,g:1,L:1000,ml:1,pc:1},UB={kg:'g',g:'g',L:'ml',ml:'ml',pc:'pc'};
@@ -1014,7 +1018,7 @@ const VAT=()=>(+set().vat||0)/100;
 const toPacks=(i,base)=>{const f=UF[i&&i.unit],s=+(i&&i.packSize);return f&&s>0?base/(s*f):0};
 const byCatName=(x,y)=>String(x.category).localeCompare(String(y.category))||String(x.name).localeCompare(String(y.name));
 function usageOf(lines){const u={};lines.forEach(l=>{const m=S.data.menu[l.menu];if(!m)return;(m.lines||[]).forEach(r=>{const i=ing(r.ing);if(!i||i.virtual)return;u[r.ing]=(u[r.ing]||0)+toPacks(i,(+r.qty||0)*(+l.qty||0))})});return u}
-function applyStock(delta){Object.entries(delta).forEach(([id,d])=>{if(!d)return;const i=S.data.ingredients[id];if(!i)return;put('ingredients',id,{...i,stock:Math.round(((+i.stock||0)-d)*1000)/1000})})}
+function applyStock(delta){Object.entries(delta).forEach(([id,d])=>{if(!d)return;const i=S.data.ingredients[id];if(!i)return;put('ingredients',id,{...i,stock:Math.round(((+i.stock||0)-d)*1000)/1000},-d)})}
 const inp=(id,v,ph,extra='')=>`<input id="${id}" type="number" step="any" inputmode="decimal" value="${esc(v)}" placeholder="${esc(ph||'')}"${extra}>`;
 const dayLabel=d=>{if(!d)return '';const [y,m,dd]=d.split('-').map(Number);return new Date(y,m-1,dd).toLocaleDateString('en-US',{weekday:'long',day:'numeric',month:'long'})};
 const shiftDay=(d,n)=>{const [y,m,dd]=d.split('-').map(Number);const x=new Date(y,m-1,dd+n);return ym(x)+'-'+pad(x.getDate())};
