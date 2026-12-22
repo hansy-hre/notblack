@@ -281,8 +281,10 @@ async function flush(){
   catch(e){setSync('Not saved yet — retrying');setTimeout(flush,6000)}
   finally{flushing=false;if(Q.length)flushSoon()}
 }
+const devName=()=>{const u=navigator.userAgent;const d=/iPad/.test(u)?'iPad':/iPhone/.test(u)?'iPhone':/Android/.test(u)?(/Mobile/.test(u)?'Android phone':'Android tablet'):/Windows/.test(u)?'Windows':/Mac/.test(u)?'Mac':'Other';const b=/Edg\//.test(u)?'Edge':/Chrome\//.test(u)?'Chrome':/Safari\//.test(u)?'Safari':/Firefox\//.test(u)?'Firefox':'';return d+(b?' · '+b:'')};
+let opened=false;
 async function loadAll(){
-  const j=await apiGet({action:'all'});
+  const j=await apiGet(opened?{action:'all'}:{action:'all',open:'1',dev:devName()});opened=true;
   if(!j.ok){if(j.error==='bad_code'){logout('That code is not valid any more');return}throw new Error(j.error)}
   if(j.role)applyRole(j.role);
   if(Q.length)return;
@@ -300,7 +302,7 @@ function logout(msg){CODE='';USER='';applyRole('edit');try{localStorage.removeIt
 document.addEventListener('submit',async e=>{
   if(e.target.id!=='loginF')return;e.preventDefault();const c=$('#loginC').value.trim();if(!c)return;
   $('#loginE').textContent='Checking…';CODE=c;
-  try{const j=await apiGet({action:'login'});if(!j.ok){CODE='';$('#loginE').textContent=j.error==='bad_code'?'Wrong code':'Could not connect';return}
+  try{const j=await apiGet({action:'login',dev:devName()});opened=true;if(!j.ok){CODE='';$('#loginE').textContent=j.error==='bad_code'?'Wrong code':'Could not connect';return}
     USER=j.user;applyRole(j.role||'edit');try{localStorage.setItem(CK,CODE);localStorage.setItem(CK+'-user',USER)}catch(x){}
     $('#view').innerHTML='<p class="empty">Loading your data…</p>';await loadAll();flush()}
   catch(x){CODE='';$('#loginE').textContent='Could not connect — check the internet and try again'}
