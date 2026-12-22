@@ -144,6 +144,7 @@ tr:hover td{background:color-mix(in srgb,var(--soft) 50%,transparent)}
 .set label,#dlgF label{display:flex;flex-direction:column;gap:5px;font-size:13px;color:var(--mut);font-weight:500}
 .set input,.set textarea,#dlgF input,#dlgF select,#dlgF textarea{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:9px 10px;font-size:16px;color:var(--ink)}
 .set .wide{grid-column:1/-1}
+.fbar{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:flex-end;margin:0 0 14px;padding:12px 14px;border:1px solid var(--line,#ddd);border-radius:12px}.fbar label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#666;font-weight:600}.fbar input,.fbar select{min-height:38px;font-size:14px;min-width:130px}.fbar .fsum{margin-inline-start:auto;font-size:14px;color:#111;font-weight:600;align-self:center}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin:-4px 0 16px}.chips button{min-height:38px;padding:6px 12px;font-size:14px}
 .pbg{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:16px;align-items:start}@media(max-width:860px){.pbg{grid-template-columns:minmax(0,1fr)}}
 .pb label,.pbnew label{display:flex;flex-direction:column;gap:5px;font-size:13px;color:var(--mut);font-weight:500}
@@ -354,22 +355,31 @@ const wQty=w=>w.menu?fmt(w.qty)+' ×':fmt(w.qty,1)+' '+baseU(ing(w.ing));
 
 /* ---------- form specs ---------- */
 const PAY=['','Cash','Card','Bank transfer','InstaPay','Wallet'];
+const uniqV=(...arrs)=>{const c={};arrs.flat().forEach(v=>{v=String(v==null?'':v).trim();if(v)c[v]=(c[v]||0)+1});return Object.keys(c).sort((a,b)=>c[b]-c[a]||a.localeCompare(b)).slice(0,300)};
+const sugDesc=()=>uniqV(list('expenses').map(e=>e.desc),list('setup').map(s=>s.item),list('barista').map(b=>b.note));
+const sugPay=()=>uniqV(PAY,list('expenses').map(e=>e.pay),list('setup').map(s=>s.pay));
+const sugSup=()=>uniqV(list('setup').map(s=>s.supplier),list('ingredients').map(i=>i.supplier),list('po').map(p=>p.supplier),list('payments').map(p=>p.supplier));
+const sugExpCat=()=>uniqV(cats('expCats'),list('expenses').map(e=>e.category),list('setup').map(s=>s.expCategory));
+const sugSetCat=()=>uniqV(cats('setupCats'),list('setup').map(s=>s.category));
+const sugBarCat=()=>uniqV(cats('baristaCats'),list('barista').map(b=>b.category));
+/* last record with the same description → fill the other boxes */
+const twinOf=(col,k,v)=>{v=String(v||'').trim().toLowerCase();if(!v)return null;const pool=col==='setup'?list('setup').map(s=>({t:s.created||0,category:s.category,pay:s.pay,supplier:s.supplier,_k:s.item})).concat(list('expenses').map(e=>({t:e.created||0,pay:e.pay,_k:e.desc}))):col==='barista'?list('barista').map(b=>({t:b.created||0,category:b.category,_k:b.note})):list('expenses').map(e=>({t:e.created||0,category:e.category,pay:e.pay,type:e.type,_k:e.desc})).concat(list('setup').map(s=>({t:s.created||0,category:s.expCategory,pay:s.pay,_k:s.item})));return pool.filter(x=>String(x._k||'').trim().toLowerCase()===v).sort((a,b)=>b.t-a.t)[0]||null};
 const lastExp=()=>list('expenses').map(e=>({t:e.created||0,category:e.category,pay:e.pay})).concat(list('setup').filter(x=>x.expCategory||x.pay).map(x=>({t:x.created||0,category:x.expCategory,pay:x.pay}))).sort((a,b)=>b.t-a.t)[0]||{};
 const ingOptsR=()=>{const o=ingOpts();o.splice(1,0,[FIXID,'★ Fixed cost per unit (rent, salaries, bills…)']);return o};
 const ingOpts=()=>[['','Choose ingredient…'],...list('ingredients').sort((a,b)=>String(a.name).localeCompare(String(b.name))).map(i=>[i.id,i.name+(baseU(i)?' ('+baseU(i)+')':'')])];
 const SPEC={
   expenses:{t:'expense',req:['date','amount'],f:()=>[
     {k:'date',l:'Date',type:'date',def:today()},{k:'type',l:'Type',type:'select',o:['Operating','Fixed']},
-    {k:'category',l:'Category',type:'select',o:['',...cats('expCats')],def:lastExp().category||''},{k:'amount',l:'Amount ('+C()+')',type:'number'},
-    {k:'desc',l:'Description',w:1},{k:'pay',l:'Payment method',type:'select',o:PAY,def:lastExp().pay||''},{k:'paid',l:'Paid',type:'check',def:true},
+    {k:'category',l:'Category (pick or type)',type:'combo',o:sugExpCat(),def:lastExp().category||''},{k:'amount',l:'Amount ('+C()+')',type:'number'},
+    {k:'desc',l:'Description (pick or type)',w:1,type:'combo',o:sugDesc(),twin:1},{k:'pay',l:'Payment / paid by (pick or type)',type:'combo',o:sugPay(),def:lastExp().pay||''},{k:'paid',l:'Paid',type:'check',def:true},
     {k:'receipt',l:'Receipt kept',type:'check'},{k:'notes',l:'Notes',type:'area'}]},
   setup:{t:'pre-opening item',req:['item'],f:()=>[
-    {k:'item',l:'Item',w:1},{k:'category',l:'Category',type:'select',o:['',...cats('setupCats')]},
+    {k:'date',l:'Date',type:'date',def:today()},{k:'item',l:'Item (pick or type)',w:1,type:'combo',o:sugDesc(),twin:1},{k:'category',l:'Category (pick or type)',type:'combo',o:sugSetCat()},
     {k:'status',l:'Status',type:'select',o:['Planned','Ordered','Paid','Done']},{k:'budget',l:'Budget ('+C()+')',type:'number'},
-    {k:'actual',l:'Actual spent ('+C()+')',type:'number'},{k:'supplier',l:'Supplier'},{k:'date',l:'Due / paid date',type:'date'},{k:'notes',l:'Notes',type:'area'}]},
+    {k:'actual',l:'Actual spent ('+C()+')',type:'number'},{k:'supplier',l:'Supplier (pick or type)',type:'combo',o:sugSup()},{k:'pay',l:'Payment / paid by (pick or type)',type:'combo',o:sugPay()},{k:'notes',l:'Notes',type:'area'}]},
   barista:{t:'drawer purchase',req:['date'],f:()=>[
-    {k:'date',l:'Date',type:'date',def:today()},{k:'category',l:'Category',type:'select',o:['',...cats('baristaCats')]},
-    {k:'out',l:'Paid from the drawer',type:'number'},{k:'note',l:'What was bought'},{k:'in',l:'Cash added to the drawer (optional)',type:'number'}]},
+    {k:'date',l:'Date',type:'date',def:today()},{k:'category',l:'Category (pick or type)',type:'combo',o:sugBarCat()},
+    {k:'out',l:'Paid from the drawer',type:'number'},{k:'note',l:'What was bought (pick or type)',type:'combo',o:sugDesc(),twin:1},{k:'in',l:'Cash added to the drawer (optional)',type:'number'}]},
   ingredients:{t:'ingredient',req:['name'],f:()=>[
     {k:'name',l:'Name',w:1},{k:'category',l:'Category',type:'select',o:['',...cats('ingCats')]},{k:'supplier',l:'Supplier'},
     {k:'packPrice',l:'Pack price ('+C()+')',type:'number'},{k:'packSize',l:'Pack size',type:'number'},
@@ -398,6 +408,7 @@ function fieldHtml(f,v){
   const id='f_'+f.k;let inp;
   if(f.type==='select'){let o=f.o.map(x=>Array.isArray(x)?x:[x,x]);if(v&&!o.some(x=>String(x[0])===String(v)))o.push([v,v]);
     inp=`<select id="${id}">${o.map(([a,b])=>`<option value="${esc(a)}"${String(a)===String(v??'')?' selected':''}>${esc(b||'—')}</option>`).join('')}</select>`}
+  else if(f.type==='combo')inp=`<input id="${id}" list="dl_${f.k}" autocomplete="off" value="${esc(v)}"${f.twin?' data-twin="1"':''} placeholder="Type, or pick from the list"><datalist id="dl_${f.k}">${(f.o||[]).map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`;
   else if(f.type==='check')inp=`<input type="checkbox" id="${id}"${v?' checked':''}>`;
   else if(f.type==='area')inp=`<textarea id="${id}" rows="2">${esc(v)}</textarea>`;
   else inp=`<input id="${id}" type="${f.type||'text'}"${f.type==='number'?' step="any" inputmode="decimal"':''} value="${esc(v)}">`;
@@ -447,7 +458,7 @@ function recCost(){
   let c=0,miss=0;REC.forEach(l=>{if(!l.ing)return;const cb=costBase(ing(l.ing));if(cb==null)miss++;else c+=cb*(+l.qty||0)});
   e.textContent='Recipe cost: '+fmt(c,2)+' '+C()+(miss?` · ${miss} ingredient(s) have no price yet`:'');
 }
-$('#dlgF').addEventListener('input',e=>{const t=e.target;if(t.dataset.ri==null)return;const i=+t.dataset.ri;REC[i][t.dataset.rk]=t.value;if(t.dataset.rk==='ing'){const u=$('#ru'+i);if(u)u.textContent=baseU(ing(t.value))}recCost()});
+$('#dlgF').addEventListener('input',e=>{const t=e.target;if(t.id&&t.id.startsWith('f_')&&!t.dataset.twin)t.dataset.touched='1';if(t.dataset.twin&&cur&&!cur.id){const w=twinOf(cur.col,t.id.slice(2),t.value);if(w)['category','pay','supplier','type'].forEach(k=>{const el=$('#f_'+k);if(el&&w[k]&&!el.dataset.touched)el.value=w[k]})}if(t.dataset.ri==null)return;const i=+t.dataset.ri;REC[i][t.dataset.rk]=t.value;if(t.dataset.rk==='ing'){const u=$('#ru'+i);if(u)u.textContent=baseU(ing(t.value))}recCost()});
 $('#dlgF').addEventListener('change',e=>{const t=e.target;if(t.dataset.ri==null)return;REC[+t.dataset.ri][t.dataset.rk]=t.value;const u=$('#ru'+t.dataset.ri);if(u)u.textContent=baseU(ing(t.value));recCost()});
 $('#dlgF').addEventListener('click',e=>{const t=e.target;if(t.id==='recAdd'){REC.push({ing:'',qty:''});drawRec()}else if(t.dataset.rdel!=null){REC.splice(+t.dataset.rdel,1);drawRec()}});
 
@@ -571,31 +582,37 @@ function vDash(){
   </div>`;
 }
 
+const FL={};
+function fbar(key,o){const f=FL[key]=FL[key]||{};const sel=(ff,lab,opts)=>`<label>${lab}<select data-fk="${key}" data-ff="${ff}">${[['','All'],...opts.map(x=>Array.isArray(x)?x:[x,x])].map(([a,b])=>`<option value="${esc(a)}"${String(f[ff]||'')===String(a)?' selected':''}>${esc(b)}</option>`).join('')}</select></label>`;
+  return `<div class="fbar"><label>From<input type="date" data-fk="${key}" data-ff="from" value="${esc(f.from||'')}"></label><label>To<input type="date" data-fk="${key}" data-ff="to" value="${esc(f.to||'')}"></label>${(o.sels||[]).map(s=>sel(...s)).join('')}${(Object.values(f).some(Boolean)||(key==='set'?S.setCat:S.expCat))?`<button class="ghost" data-act="fclear" data-fk="${key}">Clear filters</button>`:''}<span class="fsum">${o.sum||''}</span></div>`}
+function fapply(key,rows,map){const f=FL[key]||{};return rows.filter(r=>(!f.from||String(r.date||'')>=f.from)&&(!f.to||String(r.date||'')<=f.to)&&Object.keys(map).every(k=>!f[k]||map[k](r)===f[k]))}
 function vExp(){
-  const all=byDate(inM(list('expenses')),-1),bc={};all.forEach(e=>{const k=e.category||'Uncategorized';bc[k]=(bc[k]||0)+(+e.amount||0)});
+  const fe=FL.exp||{},all=fapply('exp',byDate((fe.from||fe.to)?list('expenses'):inM(list('expenses')),-1),{type:r=>r.type||'Operating',pay:r=>r.pay||'',st:r=>r.paid?'Paid':'Unpaid'}),bc={};all.forEach(e=>{const k=e.category||'Uncategorized';bc[k]=(bc[k]||0)+(+e.amount||0)});
   if(S.expCat&&!bc[S.expCat])S.expCat='';const ex=S.expCat?all.filter(e=>(e.category||'Uncategorized')===S.expCat):all;
   const fixed=sum(ex.filter(e=>e.type==='Fixed'),'amount'),op=sum(ex.filter(e=>e.type!=='Fixed'),'amount'),unpaid=sum(ex.filter(e=>!e.paid),'amount');
   const cchips=Object.keys(bc).length>1?`<div class="chips"><button class="${S.expCat?'ghost':''}" data-act="expcat" data-c="">All · ${fmt(sum(all,'amount'))}</button>${Object.entries(bc).sort((a,b)=>b[1]-a[1]).map(([k,t])=>`<button class="${S.expCat===k?'':'ghost'}" data-act="expcat" data-c="${esc(k)}">${esc(k)} · ${fmt(t)}</button>`).join('')}</div>`:'';
   const v=S.expView||'list',seg=`<div class="chips">${[['list','All expenses'],['fixed','Fixed costs']].map(([k,l])=>`<button class="${v===k?'':'ghost'}" data-act="expview" data-v="${k}">${l}</button>`).join('')}</div>`;
 
   return top('Expenses',esc(monthLabel())+' · fixed and operating costs'+(preOpen(today())?` <span class="pill">Not open yet — new expenses go to <button type="button" class="lnk" data-act="go" data-tab="pre-opening">Pre-opening</button></span>`:''),search('Search expenses')+'<button class="ghost" data-act="import" data-col="expenses">Import</button>'+addBtn('expenses','Add expense'))+seg+
-  `<div class="kpis">${kpi(S.expCat?esc(S.expCat):'Total',money(fixed+op))}${kpi('Fixed',money(fixed))}${kpi('Operating',money(op))}${kpi('Unpaid',money(unpaid))}</div>`+budgetCard()+cchips+
+  fbar('exp',{sels:[['type','Type',['Operating','Fixed']],['pay','Payment / paid by',uniqV(list('expenses').map(e=>e.pay))],['st','Status',['Paid','Unpaid']]],sum:ex.length+' expense(s) · '+fmt(sum(ex,'amount'))+' '+esc(C())+((fe.from||fe.to)?'':' · '+esc(monthLabel()))})+`<div class="kpis">${kpi(S.expCat?esc(S.expCat):'Total',money(fixed+op))}${kpi('Fixed',money(fixed))}${kpi('Operating',money(op))}${kpi('Unpaid',money(unpaid))}</div>`+budgetCard()+cchips+
   table([{h:'Date',f:r=>dt(r.date)},{h:'Type',f:r=>esc(r.type||'Operating')},{h:'Category',f:r=>r.category?esc(r.category):'<span class="pill x">Missing</span>',s:r=>r.category},
     {h:'Description',f:r=>esc(r.desc),s:r=>r.desc+' '+r.notes},{h:'Amount',n:1,f:r=>fmt(r.amount,2)},{h:'Payment',f:r=>r.pay?esc(r.pay):'<span class="mut">—</span>',s:r=>r.pay},
     {h:'Status',f:r=>r.paid?'<span class="pill k">Paid</span>':'<span class="pill x">Unpaid</span>'},{h:'Receipt',f:r=>r.receipt?'✓':'<span class="mut">—</span>'},{h:'',f:r=>`<button class="ed" data-act="expcopy" data-id="${esc(r.id)}" title="Add the same expense again">Copy</button>`}],ex,'expenses',S.expCat?'Nothing in this category this month.':'No expenses for this month yet.');
 }
 
 function vSetup(){
-  const su=list('setup').sort((a,b)=>String(a.category).localeCompare(String(b.category))||String(a.item).localeCompare(String(b.item)));
+  const suAll=fapply('set',list('setup').slice().sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))||(b.created||0)-(a.created||0)),{st:r=>r.status||'Planned',pay:r=>r.pay||''}),scc={};suAll.forEach(s=>{const k=s.category||'Other';scc[k]=(scc[k]||0)+(+s.actual||+s.budget||0)});if(S.setCat&&!scc[S.setCat])S.setCat='';
+  const su=S.setCat?suAll.filter(s=>(s.category||'Other')===S.setCat):suAll;
+  const setChips=Object.keys(scc).length>1?`<div class="chips"><button class="${S.setCat?'ghost':''}" data-act="setcat" data-c="">All</button>${Object.entries(scc).sort((a,b)=>b[1]-a[1]).map(([k,t])=>`<button class="${S.setCat===k?'':'ghost'}" data-act="setcat" data-c="${esc(k)}">${esc(k)} · ${fmt(t)}</button>`).join('')}</div>`:'';
   const sb=sum(su,'budget'),sa=sum(su,'actual'),done=su.filter(s=>s.status==='Done'||s.status==='Paid').length;
   const by={};su.forEach(s=>{const k=s.category||'Other';by[k]=by[k]||[0,0];by[k][0]+=+s.budget||0;by[k][1]+=+s.actual||0});
   const rows=Object.entries(by).sort((a,b)=>b[1][0]-a[1][0]),mx=Math.max(1,...rows.map(r=>Math.max(r[1][0],r[1][1])));
   return top('Pre-opening','Everything needed before the doors open — budget against what was actually spent',search('Search items')+addBtn('setup','Add item'))+
-  `<div class="kpis">${kpi('Budget',money(sb))}${kpi('Spent',money(sa))}${kpi('Remaining',money(sb-sa))}${kpi('Items done / paid',done+' of '+su.length)}</div>`+
+  fbar('set',{sels:[['st','Status',['Planned','Ordered','Paid','Done']],['pay','Payment / paid by',uniqV(list('setup').map(s=>s.pay))]],sum:su.length+' item(s) · spent '+fmt(sa)+' '+esc(C())})+setChips+`<div class="kpis">${kpi('Budget',money(sb))}${kpi('Spent',money(sa))}${kpi('Remaining',money(sb-sa))}${kpi('Items done / paid',done+' of '+su.length)}</div>`+
   (rows.length?`<div class="card" style="margin-bottom:16px"><h2>Budget vs spent by category</h2><p class="mut" style="margin:-6px 0 8px;font-size:13px">Dark bar = budget · grey bar = spent</p>${rows.map(([k,[b,a]])=>`<div class="bar"><span>${esc(k)}</span><div><div class="t" style="margin-bottom:4px"><div style="width:${(b/mx*100).toFixed(1)}%"></div></div><div class="t"><div class="b2" style="width:${(a/mx*100).toFixed(1)}%"></div></div></div><span class="n ${a>b&&b>0?'bad':''}">${fmt(a)} / ${fmt(b)}</span></div>`).join('')}</div>`:'')+
-  table([{h:'Item',f:r=>esc(r.item),s:r=>r.item+' '+r.supplier},{h:'Category',f:r=>esc(r.category),s:r=>r.category},{h:'Status',f:r=>`<span class="pill${r.status==='Done'||r.status==='Paid'?' k':''}">${esc(r.status||'Planned')}</span>`},
+  table([{h:'Date',f:r=>dt(r.date)},{h:'Item',f:r=>esc(r.item),s:r=>r.item+' '+r.supplier+' '+(r.pay||'')+' '+(r.notes||'')},{h:'Category',f:r=>esc(r.category),s:r=>r.category},{h:'Status',f:r=>`<span class="pill${r.status==='Done'||r.status==='Paid'?' k':''}">${esc(r.status||'Planned')}</span>`},
     {h:'Budget',n:1,f:r=>fmt(r.budget)},{h:'Spent',n:1,f:r=>`<span class="${+r.budget>0&&+r.actual>+r.budget?'bad':''}">${fmt(r.actual)}</span>`},{h:'Left',n:1,f:r=>fmt((+r.budget||0)-(+r.actual||0))},
-    {h:'Supplier',f:r=>esc(r.supplier)},{h:'Date',f:r=>dt(r.date)}],su,'setup','Add your opening items: machines, grinder, renovation, furniture, licenses, first stock…');
+    {h:'Supplier',f:r=>esc(r.supplier)},{h:'Paid by',f:r=>r.pay?esc(r.pay):'<span class="mut">—</span>'}],su,'setup','Add your opening items: machines, grinder, renovation, furniture, licenses, first stock…');
 }
 
 function cashView(col,title,sub,who){
@@ -1668,7 +1685,7 @@ $('#view').addEventListener('keydown',e=>{if(e.target.id==='sdQ'&&e.key==='Enter
 $('#view').addEventListener('input',e=>{const wi={wQ:'q',wQty:'qty',wNote:'note',wDate:'date'}[e.target.id];if(wi){WS[wi]=e.target.value;if(wi==='q')wPickDraw();else wCalc();return}
   if(e.target.id==='pbQ'){const q=e.target.value.trim().toLowerCase(),vis={};document.querySelectorAll('#pbList [data-pbload]').forEach(b=>{const ok=!q||b.dataset.n.split(/[\s(]+/).some(w=>w.startsWith(q));b.hidden=!ok;if(ok)vis[b.dataset.g]=1});document.querySelectorAll('#pbList [data-gh]').forEach(h=>h.hidden=!vis[h.dataset.gh]);return}
   if(e.target.id==='sdQ'){sdFilter(e.target.value);return}if(e.target.id==='q')filter(e.target.value);if(e.target.id==='wi')whatIf();pbField(e.target);liveField(e.target)});
-$('#view').addEventListener('change',e=>{if(e.target.id==='cardSel'){S.cardId=e.target.value;render()}pbField(e.target);liveField(e.target);ohField(e.target);
+$('#view').addEventListener('change',e=>{if(e.target.dataset.fk&&e.target.dataset.ff){const k=e.target.dataset.fk;(FL[k]=FL[k]||{})[e.target.dataset.ff]=e.target.value;render();return}if(e.target.id==='cardSel'){S.cardId=e.target.value;render()}pbField(e.target);liveField(e.target);ohField(e.target);
   if(e.target.id==='sdDate'&&e.target.value){sdLoad(e.target.value);sdDraw()}
   if(e.target.id==='wWho')WS.who=e.target.value;
   if(e.target.id==='wTarget')put('settings','main',{...(S.data.settings.main||{}),wasteTarget:e.target.value===''?'':+e.target.value});
@@ -1731,6 +1748,8 @@ $('#view').addEventListener('click',e=>{
   else if(a==='recpay'||a==='instpay'){comPay(a,b)}
   else if(a==='import'){openImport(b.dataset.col)}
   else if(a==='expcat'){S.expCat=b.dataset.c;render()}
+  else if(a==='setcat'){S.setCat=b.dataset.c;render()}
+  else if(a==='fclear'){FL[b.dataset.fk]={};if(b.dataset.fk==='set')S.setCat='';else S.expCat='';render()}
   else if(a==='expcopy'){const o=S.data.expenses[b.dataset.id];if(o){const{id:_i,created:_c,updated:_u,...rest}=o;openForm('expenses',null,{...rest,date:today()})}}
   else if(a==='expview'){if(b.dataset.v==='fixed'){S.expView='list';go('overhead')}else{S.expView=b.dataset.v;render()}}
   else if(a==='pbopen'){pbLoad(b.dataset.id||'');go('pricing')}
