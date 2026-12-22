@@ -375,8 +375,8 @@ const SPEC={
     {k:'receipt',l:'Receipt kept',type:'check'},{k:'notes',l:'Notes',type:'area'}]},
   setup:{t:'pre-opening item',req:['item'],f:()=>[
     {k:'date',l:'Date',type:'date',def:today()},{k:'item',l:'Item (pick or type)',w:1,type:'combo',o:sugDesc(),twin:1},{k:'category',l:'Category (pick or type)',type:'combo',o:sugSetCat()},
-    {k:'status',l:'Status',type:'select',o:['Planned','Ordered','Paid','Done']},{k:'budget',l:'Budget ('+C()+')',type:'number'},
-    {k:'actual',l:'Actual spent ('+C()+')',type:'number'},{k:'supplier',l:'Supplier (pick or type)',type:'combo',o:sugSup()},{k:'pay',l:'Payment / paid by (pick or type)',type:'combo',o:sugPay()},{k:'notes',l:'Notes',type:'area'}]},
+    {k:'status',l:'Status',type:'select',o:['Paid','Planned','Ordered','Done']},
+    {k:'actual',l:'Amount ('+C()+')',type:'number'},{k:'supplier',l:'Supplier (pick or type)',type:'combo',o:sugSup()},{k:'pay',l:'Payment / paid by (pick or type)',type:'combo',o:sugPay()},{k:'notes',l:'Notes',type:'area'}]},
   barista:{t:'drawer purchase',req:['date'],f:()=>[
     {k:'date',l:'Date',type:'date',def:today()},{k:'category',l:'Category (pick or type)',type:'combo',o:sugBarCat()},
     {k:'out',l:'Paid from the drawer',type:'number'},{k:'note',l:'What was bought (pick or type)',type:'combo',o:sugDesc(),twin:1},{k:'in',l:'Cash added to the drawer (optional)',type:'number'}]},
@@ -534,7 +534,7 @@ function vDash(){
   const total=fixed+op+bOut+kOut;
   const sl=inM(list('sales')),sRev=sum(sl,'revenue'),sGp=sum(sl,'gp'),shs=inM(list('shifts')).filter(r=>(+r.counted||0)-expShift(r)<-0.5);
   const aExp=sum(list('expenses'),'amount'),aB=sum(list('barista'),'out'),aK=sum(list('kitchen'),'out');
-  const su=list('setup'),sb=sum(su,'budget'),sa=sum(su,'actual'),sp=sb>0?sa/sb:0;
+  const su=list('setup'),sa=sum(su,'actual'),spd=sum(su.filter(s=>s.status==='Done'||s.status==='Paid'),'actual');
   const menu=menuAll(),costed=menu.filter(m=>isFinite(m.cp)&&m.status!=='No recipe');
   const avgCp=costed.length?costed.reduce((a,m)=>a+m.cp,0)/costed.length:NaN;
   const ings=list('ingredients'),low=ings.filter(i=>+i.min>0&&(+i.stock||0)<=+i.min),noPrice=ings.filter(i=>costBase(i)==null);
@@ -550,7 +550,6 @@ function vDash(){
     ...(()=>{const br=S.month?budgetRows():[],ov=br.filter(r=>r.p>1),nr=br.filter(r=>r.p>=0.8&&r.p<=1);return br.length?[[!ov.length,ov.length?`${ov.length} categor${ov.length>1?'ies':'y'} over budget: ${ov.map(r=>r.k).join(', ')}`:'No category is over budget','expenses'],[!nr.length,nr.length?`${nr.length} categor${nr.length>1?'ies':'y'} above 80% of budget`:'No category close to its budget','expenses']]:[]})(),
     ...(()=>{if(!S.month)return [];const {rec,inst}=comDue(S.month),u=rec.concat(inst).filter(x=>!x.exp);return (rec.length||inst.length)?[[!u.length,u.length?`${u.length} rent / installment payment(s) not paid this month: ${fmt(u.reduce((s,x)=>s+x.amt,0))} ${C()}`:'Rent and installments for this month are paid','expenses']]:[]})(),
     [!shs.length,shs.length?`${shs.length} shift(s) closed with cash missing`:'No cash shortages at shift close','shift-close'],
-    [!over.length,over.length?`${over.length} pre-opening item(s) over budget`:'No pre-opening item is over budget','pre-opening'],
     [!noPrice.length,noPrice.length?`${noPrice.length} ingredient(s) need a pack price or size`:'All ingredients have a price','ingredients'],
     [!noRec.length,noRec.length?`${noRec.length} menu item(s) without a full recipe cost`:'Every menu item is fully costed','menu'],
     [!raise.length,raise.length?`${raise.length} menu item(s) priced below target margin`:'All fixed prices meet their target margin','menu'],
@@ -565,9 +564,7 @@ function vDash(){
     <ul><li>Pre-opening <b>${fmt(aSet,2)}</b></li><li>Expenses <b>${fmt(aExp,2)}</b></li><li>Drawer purchases <b>${fmt(aB,2)}</b></li></ul></div>
   <div class="hero">
     <div class="card"><span class="mut">Total spend · ${esc(monthLabel())}</span><div class="big">${fmt(total)}</div><span class="mut">${esc(C())} · fixed + operating + drawer purchases</span></div>
-    <div class="card"><span class="mut">Pre-opening budget</span><div style="font-size:clamp(26px,4vw,34px);font-weight:800;letter-spacing:-.02em">${fmt(sa)} <span class="mut" style="font-size:.55em;font-weight:600">of ${fmt(sb)} ${esc(C())}</span></div>
-      <div class="prog"><div style="width:${Math.min(100,sp*100).toFixed(1)}%"></div></div>
-      <span class="mut">${sb?pct(sp)+' used · '+fmt(Math.max(0,sb-sa))+' left':'Add items in Pre-opening to track the opening budget'}</span></div>
+    <div class="card"><span class="mut">Pre-opening · total</span><div class="big">${fmt(sa)}</div><span class="mut">${esc(C())} · paid ${fmt(spd)}${sa-spd>0.5?' · not paid yet '+fmt(sa-spd):''}</span></div>
   </div>
   <div class="kpis">
     ${kpi('Sales',money(sRev),sl.length+' day(s) recorded')}${kpi('Gross profit',money(sGp))}${S.month?kpi('Net profit',`<span class="${plFor(S.month).np<0?'bad':''}">${acc(plFor(S.month).np)}</span>`,'see P&L'):''}${kpi('Fixed',money(fixed))}${kpi('Operating',money(op))}${kpi('Drawer purchases',money(bOut))}
@@ -601,17 +598,17 @@ function vExp(){
 }
 
 function vSetup(){
-  const suAll=fapply('set',list('setup').slice().sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))||(b.created||0)-(a.created||0)),{st:r=>r.status||'Planned',pay:r=>r.pay||''}),scc={};suAll.forEach(s=>{const k=s.category||'Other';scc[k]=(scc[k]||0)+(+s.actual||+s.budget||0)});if(S.setCat&&!scc[S.setCat])S.setCat='';
+  const suAll=fapply('set',list('setup').slice().sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))||(b.created||0)-(a.created||0)),{st:r=>r.status||'Planned',pay:r=>r.pay||''}),scc={};suAll.forEach(s=>{const k=s.category||'Other';scc[k]=(scc[k]||0)+(+s.actual||0)});if(S.setCat&&!scc[S.setCat])S.setCat='';
   const su=S.setCat?suAll.filter(s=>(s.category||'Other')===S.setCat):suAll;
   const setChips=Object.keys(scc).length>1?`<div class="chips"><button class="${S.setCat?'ghost':''}" data-act="setcat" data-c="">All</button>${Object.entries(scc).sort((a,b)=>b[1]-a[1]).map(([k,t])=>`<button class="${S.setCat===k?'':'ghost'}" data-act="setcat" data-c="${esc(k)}">${esc(k)} · ${fmt(t)}</button>`).join('')}</div>`:'';
-  const sb=sum(su,'budget'),sa=sum(su,'actual'),done=su.filter(s=>s.status==='Done'||s.status==='Paid').length;
-  const by={};su.forEach(s=>{const k=s.category||'Other';by[k]=by[k]||[0,0];by[k][0]+=+s.budget||0;by[k][1]+=+s.actual||0});
-  const rows=Object.entries(by).sort((a,b)=>b[1][0]-a[1][0]),mx=Math.max(1,...rows.map(r=>Math.max(r[1][0],r[1][1])));
-  return top('Pre-opening','Everything needed before the doors open — budget against what was actually spent',search('Search items')+addBtn('setup','Add item'))+
-  fbar('set',{sels:[['st','Status',['Planned','Ordered','Paid','Done']],['pay','Payment / paid by',uniqV(list('setup').map(s=>s.pay))]],sum:su.length+' item(s) · spent '+fmt(sa)+' '+esc(C())})+setChips+`<div class="kpis">${kpi('Budget',money(sb))}${kpi('Spent',money(sa))}${kpi('Remaining',money(sb-sa))}${kpi('Items done / paid',done+' of '+su.length)}</div>`+
-  (rows.length?`<div class="card" style="margin-bottom:16px"><h2>Budget vs spent by category</h2><p class="mut" style="margin:-6px 0 8px;font-size:13px">Dark bar = budget · grey bar = spent</p>${rows.map(([k,[b,a]])=>`<div class="bar"><span>${esc(k)}</span><div><div class="t" style="margin-bottom:4px"><div style="width:${(b/mx*100).toFixed(1)}%"></div></div><div class="t"><div class="b2" style="width:${(a/mx*100).toFixed(1)}%"></div></div></div><span class="n ${a>b&&b>0?'bad':''}">${fmt(a)} / ${fmt(b)}</span></div>`).join('')}</div>`:'')+
+  const isPd=s=>s.status==='Done'||s.status==='Paid',sa=sum(su,'actual'),pd=sum(su.filter(isPd),'actual'),done=su.filter(isPd).length;
+  const by={};su.forEach(s=>{const k=s.category||'Other';by[k]=(by[k]||0)+(+s.actual||0)});
+  const rows=Object.entries(by).filter(r=>r[1]).sort((a,b)=>b[1]-a[1]);
+  return top('Pre-opening','Everything spent before the doors open',search('Search items')+addBtn('setup','Add item'))+
+  fbar('set',{sels:[['st','Status',['Planned','Ordered','Paid','Done']],['pay','Payment / paid by',uniqV(list('setup').map(s=>s.pay))]],sum:su.length+' item(s) · spent '+fmt(sa)+' '+esc(C())})+setChips+`<div class="kpis">${kpi('Total',money(sa))}${kpi('Paid',money(pd))}${kpi('Not paid yet',money(sa-pd),'Planned / Ordered')}${kpi('Items paid',done+' of '+su.length)}</div>`+
+  (rows.length?`<div class="card" style="margin-bottom:16px"><h2>Spent by category</h2>${bars(rows)}</div>`:'')+
   table([{h:'Date',f:r=>dt(r.date)},{h:'Item',f:r=>esc(r.item),s:r=>r.item+' '+r.supplier+' '+(r.pay||'')+' '+(r.notes||'')},{h:'Category',f:r=>esc(r.category),s:r=>r.category},{h:'Status',f:r=>`<span class="pill${r.status==='Done'||r.status==='Paid'?' k':''}">${esc(r.status||'Planned')}</span>`},
-    {h:'Budget',n:1,f:r=>fmt(r.budget)},{h:'Spent',n:1,f:r=>`<span class="${+r.budget>0&&+r.actual>+r.budget?'bad':''}">${fmt(r.actual)}</span>`},{h:'Left',n:1,f:r=>fmt((+r.budget||0)-(+r.actual||0))},
+    {h:'Amount',n:1,f:r=>fmt(r.actual)},
     {h:'Supplier',f:r=>esc(r.supplier)},{h:'Paid by',f:r=>r.pay?esc(r.pay):'<span class="mut">—</span>'}],su,'setup','Add your opening items: machines, grinder, renovation, furniture, licenses, first stock…');
 }
 
@@ -825,7 +822,7 @@ function vReport(){
   `<div class="card"><h2>Where the money went</h2>${bars(Object.entries(by).sort((a,b)=>b[1]-a[1]))}</div>`+
   sec('Sales',sum(sl,'revenue'),table([{h:'Day',f:r=>dt(r.date)},{h:'Items',n:1,f:r=>fmt(r.cups)},{h:'Revenue',n:1,f:r=>fmt(r.revenue,2)},{h:'Cost',n:1,f:r=>fmt(r.cost,2)},{h:'Gross profit',n:1,f:r=>fmt(r.gp,2)},{h:'Cash',n:1,f:r=>fmt(r.cash,2)},{h:'Card',n:1,f:r=>fmt(r.card,2)}],sl,'','No sales recorded in this month.'))+
   sec('Best-selling drinks',sum(td,'rev'),table([{h:'#',f:(r)=>String(td.indexOf(r)+1)},{h:'Drink',f:r=>esc(r.name)},{h:'Sold',n:1,f:r=>fmt(r.q)},{h:'Revenue',n:1,f:r=>fmt(r.rev,2)},{h:'Share',n:1,f:r=>pct(sum(td,'rev')?r.rev/sum(td,'rev'):NaN)}],td,'','No drinks sold in this month.'))+
-  sec('Pre-opening',sa,table([{h:'Date',f:r=>dt(r.date)},{h:'Item',f:r=>esc(r.item)},{h:'Category',f:r=>esc(r.category)},{h:'Status',f:r=>esc(r.status)},{h:'Budget',n:1,f:r=>fmt(r.budget,2)},{h:'Spent',n:1,f:r=>fmt(r.actual,2)},{h:'Notes',f:r=>esc(r.notes)}],su,'setup','No pre-opening items dated in this month.'))+
+  sec('Pre-opening',sa,table([{h:'Date',f:r=>dt(r.date)},{h:'Item',f:r=>esc(r.item)},{h:'Category',f:r=>esc(r.category)},{h:'Status',f:r=>esc(r.status)},{h:'Amount',n:1,f:r=>fmt(r.actual,2)},{h:'Notes',f:r=>esc(r.notes)}],su,'setup','No pre-opening items dated in this month.'))+
   sec('Expenses',fixed+op,table([{h:'Date',f:r=>dt(r.date)},{h:'Type',f:r=>esc(r.type)},{h:'Category',f:r=>esc(r.category)},{h:'Description',f:r=>esc(r.desc)},{h:'Amount',n:1,f:r=>fmt(r.amount,2)},{h:'Payment',f:r=>esc(r.pay)},{h:'Notes',f:r=>esc(r.notes)}],ex,'expenses','No expenses in this month.'))+
   sec('Bought from the drawer',bOut,table([{h:'Date',f:r=>dt(r.date)},{h:'Category',f:r=>esc(r.category)},{h:'What',f:r=>esc(r.note)},{h:'Paid',n:1,f:r=>+r.out?fmt(r.out,2):''},{h:'Cash added',n:1,f:r=>+r.in?fmt(r.in,2):''}],ba,'barista','Nothing bought from the drawer.'))+
   sec('Waste',w,table([{h:'Date',f:r=>dt(r.date)},{h:'What',f:r=>esc(wName(r))},{h:'Qty',n:1,f:r=>esc(wQty(r))},{h:'Reason',f:r=>esc(r.reason)},{h:'Cost',n:1,f:r=>fmt(wasteCost(r),2)}],wa,'','No waste logged.'));
