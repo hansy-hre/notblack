@@ -193,7 +193,7 @@ dialog::backdrop{background:rgb(0 0 0/.45)}
 @media(max-width:520px){#dlgF{grid-template-columns:minmax(0,1fr)}}
 .df{display:flex;gap:10px;padding:14px 18px;border-top:1px solid var(--line)}
 .df .sp{flex:1}
-.qab{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:18px;max-height:66vh;overflow:auto}.qab .wide{grid-column:1/-1}.qab label{display:flex;flex-direction:column;gap:5px;font-size:13px;color:var(--mut);font-weight:500}.qab input:not([type=radio]){border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:9px 10px;font-size:16px;color:var(--ink)}.qat{display:grid;grid-template-columns:1fr 1fr;gap:8px}.qat label{flex-direction:row!important;align-items:flex-start;gap:8px!important;border:1px solid var(--line);border-radius:10px;padding:10px;color:var(--ink)!important;cursor:pointer}.qat label:has(input:checked){border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}.qat small{display:block;color:var(--mut);font-weight:400}.qab [hidden]{display:none!important}@media(max-width:520px){.qab,.qat{grid-template-columns:minmax(0,1fr)}}body.cash #qab,body.ro #qab,body.ro [data-act=qadd]{display:none!important}
+.qab{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:18px;max-height:66vh;overflow:auto}.qab .wide{grid-column:1/-1}.qab label{display:flex;flex-direction:column;gap:5px;font-size:13px;color:var(--mut);font-weight:500}.qab input:not([type=radio]){border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:9px 10px;font-size:16px;color:var(--ink)}.qat{display:grid;grid-template-columns:1fr 1fr;gap:8px}.qat label{flex-direction:row!important;align-items:flex-start;gap:8px!important;border:1px solid var(--line);border-radius:10px;padding:10px;color:var(--ink)!important;cursor:pointer}.qat label:has(input:checked){border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}.qat small{display:block;color:var(--mut);font-weight:400}.qab [hidden]{display:none!important}.qrl{font-size:13px;color:var(--mut);font-weight:500;margin-bottom:6px}.qln{display:grid;grid-template-columns:minmax(0,1fr) 130px 70px 40px;gap:8px;align-items:center;margin-bottom:8px}.qln select{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:9px 8px;font-size:15px;color:var(--ink);min-width:0}.qq{display:flex;align-items:center;gap:6px}.qq input{width:100%;min-width:0}.qq small{color:var(--mut);min-width:18px}.qc{text-align:end;font-size:13px;color:var(--mut)}.qln button{min-height:36px;padding:0}.qadd{font-size:14px}.qinf{margin:0;font-size:13px;color:var(--mut)}.qshow{flex-direction:row!important;align-items:flex-start;gap:10px!important;border-top:1px solid var(--line);padding-top:12px;color:var(--ink)!important}.qshow input{width:20px;height:20px;margin-top:2px}.qshow small{display:block;color:var(--mut);font-weight:400}.pill.dr{background:#fef3c7;color:#92400e}@media(max-width:520px){.qln{grid-template-columns:minmax(0,1fr) 100px 36px;}.qln .qc{display:none}}@media(max-width:520px){.qab,.qat{grid-template-columns:minmax(0,1fr)}}body.cash #qab,body.ro #qab,body.ro [data-act=qadd],body.ro [data-act=mvis]{display:none!important}
 #dlgDel{background:transparent;color:var(--bad);border-color:var(--bad)}
 .rech{font-weight:700;color:var(--ink);font-size:15px;margin:4px 0 8px}
 .recl{display:grid;grid-template-columns:minmax(0,1fr) 90px 34px 40px;gap:8px;align-items:center;margin-bottom:8px}
@@ -411,7 +411,7 @@ const SPEC={
   menu:{t:'menu item',req:['name'],f:()=>[
     {k:'name',l:'Item name',w:1},{k:'category',l:'Category',type:'select',o:['',...cats('menuCats')]},
     {k:'margin',l:'Profit % (blank = '+set().margin+'%)',type:'number'},{k:'pmode',l:'Profit % is',type:'select',o:[['margin','% of the selling price'],['markup','% on top of the cost']]},{k:'price',l:'Fixed price incl. VAT (blank = automatic)',type:'number'},
-    {k:'units',l:'Expected units / month',type:'number'},{k:'notes',l:'Notes',type:'area'}],
+    {k:'units',l:'Expected units / month',type:'number'},{k:'notes',l:'Notes',type:'area'},{k:'hidden',l:'Hidden from the cashier (not ready yet)',type:'check'}],
     x:{draw:drawRecInit,get:()=>({lines:REC.filter(l=>l.ing&&+l.qty).map(l=>({ing:l.ing,qty:+l.qty}))})}}
 };
 
@@ -457,50 +457,66 @@ $('#dlgForm').addEventListener('submit',e=>{
 $('#dlgDel').onclick=()=>{if(!cur||!cur.id)return;if(!delArm){delArm=true;$('#dlgDel').textContent='Tap again to delete';return}del(cur.col,cur.id);dlg.close();toast('Deleted')};
 $('#dlgC').onclick=$('#dlgX').onclick=()=>dlg.close();
 
-/* quick add item — one form: name, category (pick or new), buy price, selling price */
+/* quick add item — one form: name, category, recipe or buy price, selling price, show in cashier or not */
 function openQuick(){
   if(ROLE==='view'||ROLE==='cashier'){toast('Only managers can add items');return}
-  const mc=cats('menuCats'),d=document.createElement('dialog');
+  const mc=cats('menuCats'),d=document.createElement('dialog'),low=s=>String(s||'').trim().toLowerCase();
+  const ings=list('ingredients').filter(i=>i&&i.name).sort((x,y)=>String(x.category||'').localeCompare(String(y.category||''))||String(x.name).localeCompare(String(y.name)));
+  const grp={};ings.forEach(i=>(grp[i.category||'Other']=grp[i.category||'Other']||[]).push(i));
+  const opts='<option value="">Choose…</option>'+Object.entries(grp).map(([g,a])=>`<optgroup label="${esc(g)}">${a.map(i=>`<option value="${esc(i.id)}">${esc(i.name)}</option>`).join('')}</optgroup>`).join('');
+  let L=[{ing:'',qty:''}];
   d.innerHTML=`<form method="dialog"><div class="dh"><h2>Add an item</h2><button type="button" class="ghost" data-x aria-label="Close">✕</button></div>
   <div class="qab">
   <label class="wide">Item name<input data-q="name" autocomplete="off" placeholder="e.g. Pepsi"></label>
   <label class="wide">Category — pick one or type a new one<input data-q="cat" list="qaCats" autocomplete="off" placeholder="e.g. Soft Drinks"><datalist id="qaCats">${mc.map(c=>`<option value="${esc(c)}">`).join('')}</datalist></label>
-  <div class="wide qat"><label><input type="radio" name="qak" value="ready" checked><span><b>Ready item</b><small>Sold as you buy it — can, bottle, snack</small></span></label><label><input type="radio" name="qak" value="made"><span><b>Made here</b><small>Coffee, juice… you add the recipe after</small></span></label></div>
+  <div class="wide qat"><label><input type="radio" name="qak" value="ready" checked><span><b>Ready item</b><small>Sold as you buy it — can, bottle, snack</small></span></label><label><input type="radio" name="qak" value="made"><span><b>Made here</b><small>Coffee, juice… pick what goes in it</small></span></label></div>
   <label data-r>Buy price (EGP)<input data-q="buy" type="number" step="any" min="0" inputmode="decimal" placeholder="e.g. 360 for a carton"></label>
   <label data-r>How many pieces for that price<input data-q="pcs" type="number" step="any" min="1" inputmode="decimal" value="1"></label>
+  <div class="wide" data-m hidden><div class="qrl">What goes into one serving</div><div data-lines></div><button type="button" class="ghost qadd" data-addl>+ Add ingredient</button></div>
   <label>Selling price (EGP)<input data-q="price" type="number" step="any" min="0" inputmode="decimal" placeholder="e.g. 30"></label>
   <label data-r>In stock now (pieces)<input data-q="stk" type="number" step="any" min="0" inputmode="decimal" placeholder="optional"></label>
-  <p class="wide mut" data-info style="margin:0;font-size:13px"></p>
+  <p class="wide qinf" data-info></p>
+  <label class="wide qshow"><input type="checkbox" data-q="show" checked><span><b>Show in the cashier now</b><small>Turn off if it’s not ready yet — it stays in Menu costing and you can turn it on any time</small></span></label>
   </div>
   <div class="df"><span class="sp"></span><button type="button" class="ghost" data-x>Cancel</button><button type="submit">Add item</button></div></form>`;
   document.body.append(d);d.showModal();d.addEventListener('close',()=>d.remove());
   const q=k=>d.querySelector('[data-q="'+k+'"]'),num=k=>q(k).value===''?'':+q(k).value,kind=()=>d.querySelector('input[name=qak]:checked').value;
-  const info=()=>{const r=kind()==='ready';d.querySelectorAll('[data-r]').forEach(e=>e.hidden=!r);
-    const b=num('buy'),n=+num('pcs')||1,p=num('price'),net=p===''?NaN:p/(1+VAT());let t='';
-    if(r&&b!==''){const c=b/n;t='Cost per piece '+fmt(c,2)+' EGP';if(isFinite(net)&&net>0)t+=' · profit '+fmt(net-c,2)+' EGP a piece ('+pct((net-c)/net)+')'}
-    else if(!r)t='After you add it, the recipe opens so you can pick what goes in it.';
+  const drawL=()=>{d.querySelector('[data-lines]').innerHTML=L.map((l,n)=>{const i=l.ing&&ing(l.ing),cb=costBase(i),c=cb!=null&&+l.qty?cb*+l.qty:null;
+    return `<div class="qln"><select data-li="${n}">${opts.replace('value="'+esc(l.ing)+'"','value="'+esc(l.ing)+'" selected')}</select><span class="qq"><input data-lq="${n}" type="number" step="any" min="0" inputmode="decimal" placeholder="Qty" value="${esc(l.qty)}"><small>${esc(i?baseU(i):'')}</small></span><span class="qc">${c!=null?fmt(c,2):i&&cb==null?'<span class="pill x">no price</span>':''}</span><button type="button" class="ghost" data-rl="${n}" aria-label="Remove">✕</button></div>`}).join('')};
+  const lines=()=>L.filter(l=>l.ing&&+l.qty>0).map(l=>({ing:l.ing,qty:+l.qty}));
+  const info=()=>{const r=kind()==='ready';d.querySelectorAll('[data-r]').forEach(e=>e.hidden=!r);d.querySelector('[data-m]').hidden=r;
+    q('price').placeholder=r?'e.g. 30':'blank = automatic ('+set().margin+'% profit)';
+    const p=num('price');let t='';
+    if(r){const b=num('buy'),n=+num('pcs')||1,net=p===''?NaN:p/(1+VAT());if(b!==''){const c=b/n;t='Cost per piece '+fmt(c,2)+' EGP';if(isFinite(net)&&net>0)t+=' · profit '+fmt(net-c,2)+' EGP a piece ('+pct((net-c)/net)+')'}}
+    else{const ls=lines();if(ls.length){const m=calc({lines:ls,margin:'',pmode:'margin',price:p===''?'':p});t='Cost '+fmt(m.cost,2)+' EGP · price '+(m.price?fmt(m.price)+' EGP'+(m.manual?'':' (automatic)'):'—')+(isFinite(m.gm)?' · profit '+pct(m.gm):'')}else t='Pick the ingredients and how much of each — or leave it empty and add the recipe later.'}
     d.querySelector('[data-info]').textContent=t};
-  d.addEventListener('input',info);d.addEventListener('change',info);info();setTimeout(()=>q('name').focus(),30);
-  d.addEventListener('click',e=>{if(e.target.closest('[data-x]'))d.close()});
+  drawL();info();setTimeout(()=>q('name').focus(),30);
+  d.addEventListener('input',e=>{const t=e.target;if(t.dataset.lq!=null){L[+t.dataset.lq].qty=t.value;const r=t.closest('.qln'),l=L[+t.dataset.lq],i=l.ing&&ing(l.ing),cb=costBase(i);r.querySelector('.qc').textContent=cb!=null&&+l.qty?fmt(cb*+l.qty,2):''}info()});
+  d.addEventListener('change',e=>{const t=e.target;if(t.dataset.li!=null){L[+t.dataset.li].ing=t.value;drawL();const qi=d.querySelector('[data-lq="'+t.dataset.li+'"]');if(qi)qi.focus()}info()});
+  d.addEventListener('click',e=>{if(e.target.closest('[data-x]')){d.close();return}
+    if(e.target.closest('[data-addl]')){L.push({ing:'',qty:''});drawL();const s=d.querySelectorAll('[data-li]');s[s.length-1].focus();return}
+    const rl=e.target.closest('[data-rl]');if(rl){L.splice(+rl.dataset.rl,1);if(!L.length)L.push({ing:'',qty:''});drawL();info()}});
   d.querySelector('form').addEventListener('submit',e=>{e.preventDefault();
-    const name=q('name').value.trim(),cat=q('cat').value.trim().replace(/\s+/g,' '),r=kind()==='ready',price=num('price'),buy=num('buy'),pcs=+num('pcs')||1,stk=num('stk');
+    const name=q('name').value.trim(),cat=q('cat').value.trim().replace(/\s+/g,' '),r=kind()==='ready',price=num('price'),buy=num('buy'),pcs=+num('pcs')||1,stk=num('stk'),show=q('show').checked;
     if(!name){toast('Write the item name');q('name').focus();return}
     if(!cat){toast('Pick or type a category');q('cat').focus();return}
-    if(r&&price===''){toast('Write the selling price');q('price').focus();return}
-    const low=s=>s.toLowerCase();
-    if(Object.values(S.data.menu||{}).some(m=>m&&low(String(m.name||'').trim())===low(name))&&!confirm('There is already a menu item called “'+name+'”. Add another one?'))return;
+    if(r&&show&&price===''){toast('Write the selling price — or turn off “Show in the cashier now”');q('price').focus();return}
+    if(!r&&L.some(l=>l.ing&&!(+l.qty>0))){toast('Write how much of each ingredient');const n=L.findIndex(l=>l.ing&&!(+l.qty>0));d.querySelector('[data-lq="'+n+'"]').focus();return}
+    if(Object.values(S.data.menu||{}).some(m=>m&&low(m.name)===low(name))&&!confirm('There is already a menu item called “'+name+'”. Add another one?'))return;
     let c=mc.find(x=>low(x)===low(cat));
     if(!c){c=cat;const l=mc.slice(),ai=l.findIndex(x=>/^add-?ons?$/i.test(x)||/^other$/i.test(x));if(ai<0)l.push(c);else l.splice(ai,0,c);put('settings','main',{...(S.data.settings.main||{}),menuCats:l.join(', ')})}
-    const now=Date.now(),mid=uid();let lines=[];
-    if(r){const ic=cats('ingCats'),icat=ic.find(x=>/bever|drink/i.test(x))&&/drink|soda|juice|water|bever/i.test(c+' '+name)?ic.find(x=>/bever|drink/i.test(x)):(ic.find(x=>/^other$/i.test(x))||'');
-      let ing=Object.values(S.data.ingredients||{}).find(x=>x&&low(String(x.name||'').trim())===low(name));
-      if(ing){if(buy!=='')put('ingredients',ing.id,{...ing,packPrice:buy,packSize:pcs})}
-      else{const iid=uid();ing={id:iid,name,category:icat,packPrice:buy,packSize:pcs,unit:'pc',stock:stk===''?0:Math.round(stk/pcs*1000)/1000,min:'',supplier:'',created:now};put('ingredients',iid,ing)}
-      lines=[{ing:ing.id,qty:1}]}
-    put('menu',mid,{name,category:c,margin:'',pmode:'margin',price,units:'',notes:'',lines,method:'',created:now});
-    d.close();
-    if(r)toast('Added “'+name+'” — it’s in the cashier now'+(buy===''?' (add the buy price later to see the profit)':''),4200);
-    else{toast('Added “'+name+'” — now pick what goes in it',4200);setTimeout(()=>{try{pbLoad(mid);go('pricing')}catch(_){}},60)}
+    const now=Date.now(),mid=uid();let ls=[];
+    if(r){const ic=cats('ingCats'),bev=ic.find(x=>/bever|drink/i.test(x)),icat=bev&&/drink|soda|juice|water|bever|cola|pepsi|sprite|red ?bull|energy/i.test(c+' '+name)?bev:(ic.find(x=>/^other$/i.test(x))||'');
+      let it=Object.values(S.data.ingredients||{}).find(x=>x&&low(x.name)===low(name));
+      if(it){if(buy!=='')put('ingredients',it.id,{...it,packPrice:buy,packSize:pcs})}
+      else{const iid=uid();it={id:iid,name,category:icat,packPrice:buy,packSize:pcs,unit:'pc',stock:stk===''?0:Math.round(stk/pcs*1000)/1000,min:'',supplier:'',created:now};put('ingredients',iid,it)}
+      ls=[{ing:it.id,qty:1}]}
+    else ls=lines();
+    const doc={name,category:c,margin:'',pmode:'margin',price,units:'',notes:'',lines:ls,method:'',created:now};if(!show)doc.hidden=true;
+    put('menu',mid,doc);d.close();
+    const m=calc(doc),sells=show&&ls.length&&m.price>0;
+    if(!ls.length){toast('Added “'+name+'” — now pick what goes in it',4200);setTimeout(()=>{try{pbLoad(mid);go('pricing')}catch(_){}},60)}
+    else toast(sells?'Added “'+name+'” — it’s in the cashier now at '+fmt(m.price)+' EGP':show?'Added “'+name+'” — add the prices so it shows in the cashier':'Saved “'+name+'” — not in the cashier yet. Turn it on from Menu costing when it’s ready',4600);
     try{render()}catch(_){}
   });
 }
@@ -713,7 +729,7 @@ function vMenu(){
   const avg=costed.length?costed.reduce((s,m)=>s+m.cp,0)/costed.length:NaN;
   return top('Menu costing','Cost from the recipe, price from your target margin — or fix a price yourself and see the margin',search('Search menu')+'<button data-act="qadd">＋ Quick add item</button>'+addBtn('menu','Add menu item'))+
   `<div class="kpis">${kpi('Menu items',a.length)}${kpi('Avg. cost %',isFinite(avg)?pct(avg):'—','of price before VAT')}${kpi('Need attention',att)}${kpi('VAT / default margin',set().vat+'% / '+set().margin+'%')}</div>`+
-  table([{h:'Item',f:r=>`<b>${esc(r.name)}</b>`,s:r=>r.name+' '+r.category},{h:'Category',f:r=>esc(r.category)},
+  table([{h:'Item',f:r=>`<b>${esc(r.name)}</b>`+(r.hidden?' <span class="pill dr">Not in cashier</span>':''),s:r=>r.name+' '+r.category},{h:'Category',f:r=>esc(r.category)},{h:'Cashier',f:r=>isAddon(r)?'<span class="mut">add-on</span>':`<button class="ed" data-act="mvis" data-id="${esc(r.id)}">${r.hidden?'Show':'Hide'}</button>`},
     {h:'Ingredients',n:1,f:r=>r.lines.length?fmt(r.cost,2):'—'},
     {h:'Full cost',n:1,f:r=>r.ohOn?fmt(r.full+r.tax,2):'—'},
     {h:'Price',n:1,f:r=>r.price?fmt(r.price)+(r.manual?' <span class="mut" title="Fixed price">●</span>':' <span class="mut" title="Automatic">auto</span>'):'—'},
@@ -1163,7 +1179,7 @@ const posLineTot=l=>(posPrice(l.menu)+l.extras.reduce((s,x)=>s+posPrice(x),0))*l
 const posTot=()=>POS.lines.reduce((s,l)=>s+posLineTot(l),0);
 function vPOS(){return top('Cashier','Tap drinks to build the order, then charge — today’s sales and stock update straight away')+'<div id="posEd" class="posg"></div>'}
 function posDraw(){
-  const e=$('#posEd');if(!e)return;POS.pm=null;const all=menuAll().filter(m=>+m.price>0),drinks=all.filter(m=>!isAddon(m)),adds=all.filter(m=>isAddon(m));
+  const e=$('#posEd');if(!e)return;POS.pm=null;const all=menuAll().filter(m=>+m.price>0&&!m.hidden),drinks=all.filter(m=>!isAddon(m)),adds=all.filter(m=>isAddon(m));
   const cs=[...new Set(drinks.map(m=>m.category||'Other'))];if(!POS.cat||!cs.includes(POS.cat))POS.cat=cs[0]||'';
   const q=POS.q.trim().toLowerCase(),shown=q?drinks.filter(m=>String(m.name).toLowerCase().split(/[\s(]+/).some(w=>w.startsWith(q))):drinks.filter(m=>(m.category||'Other')===POS.cat);
   const s=S.data.sales[today()]||{},ords=s.orders||[],tot=posTot(),net=posNet(),sel=POS.lines[POS.sel];
@@ -1887,6 +1903,7 @@ $('#view').addEventListener('click',e=>{
   if(pb){if(pb.dataset.pb)pbAct(pb.dataset.pb,pb);else if(pb.dataset.plrm!=null){PB.lines.splice(+pb.dataset.plrm,1);if(!PB.lines.length)PB.lines.push({ing:'',qty:''});pbLinesDraw();pbCalc()}else{pbLoad(pb.dataset.pbload);pbDraw();pbListDraw();window.scrollTo(0,0)}return}
   const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act;
   if(a==='qadd')openQuick();
+  else if(a==='mvis'){const m=S.data.menu[b.dataset.id];if(m){const o={...m};if(o.hidden)delete o.hidden;else o.hidden=true;put('menu',m.id,o);toast(o.hidden?'“'+m.name+'” is hidden from the cashier':'“'+m.name+'” is in the cashier now');render()}}
   else if(a==='add')openForm(b.dataset.col);
   else if(a==='edit')openForm(b.dataset.col,b.dataset.id);
   else if(a==='go')go(b.dataset.tab);
