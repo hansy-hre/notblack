@@ -222,6 +222,7 @@ dialog.dayd{width:min(720px,94vw);max-height:90vh;overflow:auto;padding:20px}.da
 .postot{display:flex;justify-content:space-between;align-items:baseline;border-top:2px solid var(--ink);padding-top:10px;font-size:15px}.postot b{font-size:26px;letter-spacing:-.02em}
 .posp{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:12px 0 8px}.posc label{display:flex;flex-direction:column;gap:5px;font-size:13px;color:var(--mut)}.posc input{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:9px 10px;font-size:18px;color:var(--ink);min-height:44px;width:100%}.posc .poscat{margin-top:6px}.poschg{display:flex;justify-content:space-between;margin:8px 0;font-size:15px}
 .posopt{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-top:10px;font-size:13px}.posopt .pochk{margin:0}.posopt label{display:flex;align-items:center;gap:6px;color:var(--mut)}.posopt select{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:5px 8px;color:var(--ink)}.posopt button{min-height:34px;padding:4px 10px;font-size:13px}
+.posd{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:10px 0 4px}.posd>span{font-size:13px;color:var(--mut);margin-inline-end:4px}.posd button{min-height:34px;padding:4px 10px;font-size:13px}.posdw{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:6px 0}.posdw label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mut)}.posdw input{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:8px 10px;font-size:15px;color:var(--ink)}.posdr{display:flex;justify-content:space-between;font-size:14px;color:var(--mut);margin-top:6px}.posz{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0 0}
 .poscharge{width:100%;min-height:58px;font-size:18px;font-weight:700;margin-top:8px}.poscharge:disabled{opacity:.4}
 #toast{max-width:min(92vw,620px);text-align:center;position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s}
 #toast.on{opacity:1}
@@ -1061,7 +1062,10 @@ function sdMonthDraw(){
   (days.length?`<div class="grid2"><div class="card"><h2>Best sellers</h2>${bars(Object.entries(it).sort((a,b)=>b[1]-a[1]).slice(0,10))}</div><div>${table([{h:'Day',f:r=>`<button class="ed" data-sdday="${esc(r.date)}">${esc(r.date)}</button>`},{h:'Items',n:1,f:r=>fmt(r.cups)},{h:'Revenue',n:1,f:r=>fmt(r.revenue)},{h:'Profit',n:1,f:r=>fmt(r.gp)},{h:'Cash',n:1,f:r=>fmt(r.cash)},{h:'Card',n:1,f:r=>fmt(r.card)}],days)}</div></div>`:'');
 }
 /* ---------- cashier (POS) ---------- */
-const POS={lines:[],cat:'',pay:'Cash',given:'',sel:-1,q:'',voidArm:''};
+const POS={lines:[],cat:'',pay:'Cash',given:'',sel:-1,q:'',voidArm:'',disc:null};
+const DWHY=['Staff drink','Owner / guest','Promotion','Customer complaint','Loyalty','Other'];
+const posDisc=()=>{const d=POS.disc,sub=posTot();if(!d)return 0;if(d.k==='free')return sub;if(d.k==='pct')return Math.round(sub*Math.min(100,+d.v||0))/100;return Math.min(sub,Math.max(0,+d.v||0))};
+const posNet=()=>Math.round((posTot()-posDisc())*100)/100;
 const posPrice=id=>(POS.pm||(POS.pm=Object.fromEntries(menuAll().map(m=>[m.id,+m.price||0]))))[id]||0;
 const posLineTot=l=>(posPrice(l.menu)+l.extras.reduce((s,x)=>s+posPrice(x),0))*l.qty;
 const posTot=()=>POS.lines.reduce((s,l)=>s+posLineTot(l),0);
@@ -1070,8 +1074,8 @@ function posDraw(){
   const e=$('#posEd');if(!e)return;POS.pm=null;const all=menuAll().filter(m=>+m.price>0),drinks=all.filter(m=>!isAddon(m)),adds=all.filter(m=>isAddon(m));
   const cs=[...new Set(drinks.map(m=>m.category||'Other'))];if(!POS.cat||!cs.includes(POS.cat))POS.cat=cs[0]||'';
   const q=POS.q.trim().toLowerCase(),shown=q?drinks.filter(m=>String(m.name).toLowerCase().split(/[\s(]+/).some(w=>w.startsWith(q))):drinks.filter(m=>(m.category||'Other')===POS.cat);
-  const s=S.data.sales[today()]||{},ords=s.orders||[],tot=posTot(),sel=POS.lines[POS.sel];
-  const chg=POS.pay==='Cash'&&POS.given!==''?(+POS.given)-tot:null;
+  const s=S.data.sales[today()]||{},ords=s.orders||[],tot=posTot(),net=posNet(),sel=POS.lines[POS.sel];
+  const chg=POS.pay==='Cash'&&POS.given!==''?(+POS.given)-net:null;
   e.innerHTML=`<div class="card posl">
     <div class="posh"><input type="search" id="posQ" value="${esc(POS.q)}" placeholder="Search — first letters" autocomplete="off" aria-label="Search the menu"><span class="mut">Today <b>${fmt(s.revenue||0)} ${esc(C())}</b> · ${ords.length} order${ords.length===1?'':'s'}</span></div>
     <div class="poscat">${cs.map(c=>`<button type="button" class="${c===POS.cat&&!q?'':'ghost'}" data-posc="${esc(c)}">${esc(c)}</button>`).join('')}</div>
@@ -1080,13 +1084,16 @@ function posDraw(){
   </div>
   <div class="card posr"><div class="poso"><h2>Order #${ords.length+1}</h2>${POS.lines.length?`<button type="button" class="ghost" data-posk="clear">Clear</button>`:''}</div>
     <div class="posls">${POS.lines.length?POS.lines.map((l,i)=>{const m=S.data.menu[l.menu]||{};return `<div class="posln${i===POS.sel?' on':''}" data-poss="${i}"><div><b>${esc(m.name||'?')}</b>${l.extras.map((x,j)=>`<small>+ ${esc((S.data.menu[x]||{}).name||'?')} <button type="button" class="posxr" data-posxr="${i}:${j}" aria-label="Remove extra">✕</button></small>`).join('')}</div><span class="posq"><button type="button" data-posm="${i}" aria-label="One less">−</button><b>${l.qty}</b><button type="button" data-posp="${i}" aria-label="One more">+</button></span><b class="n">${fmt(posLineTot(l))}</b></div>`}).join(''):'<p class="mut" style="padding:20px 0;text-align:center">Tap a drink to start the order.</p>'}</div>
-    <div class="postot"><span>Total</span><b>${fmt(tot,2)} ${esc(C())}</b></div>
-    <div class="posp">${['Cash','Card'].map(p=>`<button type="button" class="${POS.pay===p?'':'ghost'}" data-posy="${p}">${p}</button>`).join('')}</div>
-    ${POS.pay==='Cash'?`<div class="posc"><label>Customer gave${inp('posGiven',POS.given,'0')}</label><div class="poscat">${[...new Set([Math.ceil(tot),Math.ceil(tot/50)*50,Math.ceil(tot/100)*100,200].filter(v=>tot>0&&v>=tot))].slice(0,4).map(v=>`<button type="button" class="ghost" data-posg="${v}">${fmt(v)}</button>`).join('')}</div><div class="poschg">Change <b id="posChg">${chg==null?'—':chg<0?'<span class="bad">'+fmt(chg,2)+'</span>':fmt(chg,2)}</b></div></div>`:''}
-    <button type="button" class="poscharge" data-posk="charge" ${POS.lines.length?'':'disabled'}>Charge ${fmt(tot,2)}</button>
+    <div class="posd"><span>Discount</span>${[['none','None'],['10','10%'],['20','20%'],['amt','Amount'],['free','Free']].map(([k,l])=>{const on=k==='none'?!POS.disc:POS.disc&&(k==='free'?POS.disc.k==='free':k==='amt'?POS.disc.k==='amt':POS.disc.k==='pct'&&String(POS.disc.v)===k);return `<button type="button" class="${on?'':'ghost'}" data-posd="${k}">${l}</button>`}).join('')}</div>
+    ${POS.disc?`<div class="posdw">${POS.disc.k==='amt'?`<label>Discount (${esc(C())})${inp('posDiscV',POS.disc.v,'0')}</label>`:''}<label${POS.disc.k==='amt'?'':' style="grid-column:1/-1"'}>Reason (needed)<input id="posWhy" list="dl_posWhy" value="${esc(POS.disc.why||'')}" placeholder="Pick or type" autocomplete="off"><datalist id="dl_posWhy">${DWHY.map(x=>`<option value="${esc(x)}">`).join('')}</datalist></label></div><div class="posdr"><span>Subtotal ${fmt(tot,2)}</span><span id="posDiscT">${POS.disc.k==='free'?'Free':'− '+fmt(posDisc(),2)}</span></div>`:''}
+    <div class="postot"><span>Total</span><b id="posNetT">${fmt(posNet(),2)} ${esc(C())}</b></div>
+    ${POS.disc&&POS.disc.k==='free'?'<p class="mut" style="font-size:13px;margin:8px 0">Free — nothing to collect. The drink still comes out of stock.</p>':`<div class="posp">${['Cash','Card'].map(p=>`<button type="button" class="${POS.pay===p?'':'ghost'}" data-posy="${p}">${p}</button>`).join('')}</div>`}
+    ${POS.pay==='Cash'&&!(POS.disc&&POS.disc.k==='free')?`<div class="posc"><label>Customer gave${inp('posGiven',POS.given,'0')}</label><div class="poscat">${[...new Set([Math.ceil(net),Math.ceil(net/50)*50,Math.ceil(net/100)*100,200].filter(v=>net>0&&v>=net))].slice(0,4).map(v=>`<button type="button" class="ghost" data-posg="${v}">${fmt(v)}</button>`).join('')}</div><div class="poschg">Change <b id="posChg">${chg==null?'—':chg<0?'<span class="bad">'+fmt(chg,2)+'</span>':fmt(chg,2)}</b></div></div>`:''}
+    <button type="button" class="poscharge" data-posk="charge" ${POS.lines.length?'':'disabled'}>${POS.disc&&POS.disc.k==='free'?'Give free':'Charge '+fmt(net,2)}</button>
     <div class="posopt"><label class="pochk"><input type="checkbox" id="posAuto" ${set().posAutoPrint?'checked':''}> Print the receipt after every order</label><label>Paper<select id="posPaper">${opt([['80','80 mm'],['58','58 mm']],set().posPaper||'80')}</select></label>${ords.length?`<button type="button" class="ghost" data-posr="${ords[ords.length-1].no}">🖨 Last receipt</button>`:''}</div>
+    <div class="posz"><button type="button" class="ghost" data-posz="shift">🖨 Shift report</button><button type="button" class="ghost" data-posz="day">🖨 Day report</button></div>
     <h3 style="font-size:14px;margin:18px 0 6px">Today’s orders</h3>
-    ${ords.length?ords.slice().reverse().slice(0,8).map(o=>`<div class="drow"><span>#${o.no} · ${new Date(o.t).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}<small class="mut"> · ${esc(o.pay)} · ${esc(o.items.map(x=>x.q+'× '+x.n).join(', '))}</small></span><span><b>${fmt(o.total)}</b> <button type="button" class="ed" data-posr="${o.no}" title="Print receipt">🖨</button> <button type="button" class="ed" data-posv="${o.no}">${POS.voidArm===String(o.no)?'Tap again':'Void'}</button></span></div>`).join(''):'<p class="mut" style="font-size:13px">No orders yet today.</p>'}
+    ${ords.length?ords.slice().reverse().slice(0,8).map(o=>`<div class="drow"><span>#${o.no} · ${new Date(o.t).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}<small class="mut"> · ${esc(o.pay)}${o.comp?' ('+esc(o.why||'')+')':o.disc?' · −'+fmt(o.disc)+' '+esc(o.why||''):''} · ${esc(o.items.map(x=>x.q+'× '+x.n).join(', '))}</small></span><span><b>${fmt(o.total)}</b> <button type="button" class="ed" data-posr="${o.no}" title="Print receipt">🖨</button> <button type="button" class="ed" data-posv="${o.no}">${POS.voidArm===String(o.no)?'Tap again':'Void'}</button></span></div>`).join(''):'<p class="mut" style="font-size:13px">No orders yet today.</p>'}
   </div>`;
 }
 function posReceipt(o){
@@ -1097,18 +1104,19 @@ function posReceipt(o){
   <h1>NOT BLACK</h1><div class="c m">${esc(st.receiptLine||'Coffee shop')}</div><div class="l"></div>
   <div class="m">Order <b>#${o.no}</b> · ${dt.toLocaleDateString('en-GB')} ${dt.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}${o.by?' · '+esc(o.by):''}</div>
   <table>${rows}</table><div class="l"></div>
-  <table><tr class="t"><td>Total</td><td class="n">${fmt(o.total,2)} ${esc(C())}</td></tr><tr><td>Paid by</td><td class="n">${esc(o.pay)}</td></tr>${o.given!=null?`<tr><td>Cash given</td><td class="n">${fmt(o.given,2)}</td></tr><tr><td>Change</td><td class="n">${fmt(o.given-o.total,2)}</td></tr>`:''}</table>
+  <table>${o.disc||o.comp?`<tr><td>Subtotal</td><td class="n">${fmt(o.sub,2)}</td></tr><tr><td>${o.comp?'Free':'Discount'}${o.why?' — '+esc(o.why):''}</td><td class="n">− ${fmt(o.comp||o.disc,2)}</td></tr>`:''}<tr class="t"><td>Total</td><td class="n">${fmt(o.total,2)} ${esc(C())}</td></tr>${o.comp?'':`<tr><td>Paid by</td><td class="n">${esc(o.pay)}</td></tr>`}${o.given!=null?`<tr><td>Cash given</td><td class="n">${fmt(o.given,2)}</td></tr><tr><td>Change</td><td class="n">${fmt(o.given-o.total,2)}</td></tr>`:''}</table>
   <div class="l"></div><div class="c">${esc(st.receiptThanks||'Thank you — see you soon ☕')}</div></body></html>`;
   const f=document.createElement('iframe');f.style.cssText='position:fixed;right:0;bottom:0;width:0;height:0;border:0';document.body.append(f);f.srcdoc=h;f.onload=()=>{try{f.contentWindow.focus();f.contentWindow.print()}catch(x){toast('Printing was blocked')}setTimeout(()=>f.remove(),60000)};
 }
-function posApply(d,items,sign,payKey,amt){
+function posApply(d,items,sign,payKey,amt,dsc,cmp){
   const vat=VAT(),cur=S.data.sales[d]||{created:Date.now(),date:d,lines:[],cash:'',card:'',note:''},by={};
   (cur.lines||[]).forEach(l=>by[l.menu]={...l});
   items.forEach(([id,q])=>{const m=menuAll().find(x=>x.id===id);if(!m)return;const l=by[id]||{menu:id,name:m.name,qty:0,price:m.price,cost:Math.round(m.cost*100)/100};l.qty=Math.max(0,l.qty+sign*q);by[id]=l});
-  const lines=Object.values(by).filter(l=>l.qty>0),rev=lines.reduce((s,l)=>s+l.qty*l.price,0),cost=lines.reduce((s,l)=>s+l.qty*l.cost,0);
+  const dT=Math.max(0,Math.round(((+cur.disc||0)+sign*(+dsc||0))*100)/100),cT=Math.max(0,Math.round(((+cur.comp||0)+sign*(+cmp||0))*100)/100);
+  const lines=Object.values(by).filter(l=>l.qty>0),rev=lines.reduce((s,l)=>s+l.qty*l.price,0)-dT-cT,cost=lines.reduce((s,l)=>s+l.qty*l.cost,0);
   const usage=usageOf(lines),old=cur.usage||{},delta={};new Set([...Object.keys(usage),...Object.keys(old)]).forEach(k=>delta[k]=(usage[k]||0)-(old[k]||0));
-  const doc={...cur,date:d,lines,revenue:Math.round(rev*100)/100,cost:Math.round(cost*100)/100,gp:Math.round((rev/(1+vat)-cost)*100)/100,cups:lines.filter(l=>!isAddon(S.data.menu[l.menu])).reduce((s,l)=>s+l.qty,0),usage};
-  doc[payKey]=Math.round(((+doc[payKey]||0)+sign*amt)*100)/100;return [doc,delta];
+  const doc={...cur,date:d,lines,revenue:Math.round(rev*100)/100,cost:Math.round(cost*100)/100,gp:Math.round((rev/(1+vat)-cost)*100)/100,cups:lines.filter(l=>!isAddon(S.data.menu[l.menu])).reduce((s,l)=>s+l.qty,0),usage,disc:dT,comp:cT};
+  if(payKey)doc[payKey]=Math.round(((+doc[payKey]||0)+sign*amt)*100)/100;return [doc,delta];
 }
 function posAct(a,v){
   if(a==='add'){const i=POS.lines.findIndex(l=>l.menu===v&&!l.extras.length);if(i>=0){POS.lines[i].qty++;POS.sel=i}else{POS.lines.push({menu:v,qty:1,extras:[]});POS.sel=POS.lines.length-1}}
@@ -1120,21 +1128,55 @@ function posAct(a,v){
   else if(a==='cat'){POS.cat=v;POS.q=''}
   else if(a==='pay'){POS.pay=v}
   else if(a==='given'){POS.given=String(v)}
-  else if(a==='clear'){POS.lines=[];POS.sel=-1;POS.given=''}
+  else if(a==='clear'){POS.lines=[];POS.sel=-1;POS.given='';POS.disc=null}
+  else if(a==='disc'){const w=POS.disc&&POS.disc.why||'';POS.disc=v==='none'?null:v==='free'?{k:'free',why:w}:v==='amt'?{k:'amt',v:'',why:w}:{k:'pct',v:+v,why:w};POS.given=''}
+  else if(a==='z'){shiftReport(today(),v);return}
   else if(a==='charge'){
-    if(!POS.lines.length)return;const d=today(),tot=Math.round(posTot()*100)/100;
-    if(POS.pay==='Cash'&&POS.given!==''&&+POS.given<tot){toast('The customer gave less than the total');return}
+    if(!POS.lines.length)return;const d=today(),sub=Math.round(posTot()*100)/100,dc=Math.round(posDisc()*100)/100,free=!!(POS.disc&&POS.disc.k==='free'),tot=Math.round((sub-dc)*100)/100;
+    if(POS.disc&&!String(POS.disc.why||'').trim()){toast('Pick the reason for the '+(free?'free drink':'discount'));const w=$('#posWhy');if(w)w.focus();return}
+    if(POS.disc&&!free&&!(dc>0)){toast('Type the discount amount');return}
+    const pay=free?'Free':POS.pay;
+    if(pay==='Cash'&&POS.given!==''&&+POS.given<tot){toast('The customer gave less than the total');return}
     const items=[];POS.lines.forEach(l=>{items.push([l.menu,l.qty]);l.extras.forEach(x=>items.push([x,l.qty]))});
-    const [doc,delta]=posApply(d,items,1,POS.pay==='Cash'?'cash':'card',tot),no=((doc.orders||[]).reduce((m,o)=>Math.max(m,o.no),0))+1;
-    const ord={no,t:Date.now(),pay:POS.pay,total:tot,by:USER||'',...(POS.pay==='Cash'&&POS.given!==''?{given:+POS.given}:{}),items:POS.lines.map(l=>({n:(S.data.menu[l.menu]||{}).name+(l.extras.length?' + '+l.extras.map(x=>(S.data.menu[x]||{}).name).join(' + '):''),q:l.qty,id:l.menu,x:l.extras}))};doc.orders=[...(doc.orders||[]),ord];
-    const chg=POS.pay==='Cash'&&POS.given!==''?+POS.given-tot:null;
-    put('sales',d,doc);applyStock(delta);if(set().posAutoPrint)posReceipt(ord);POS.lines=[];POS.sel=-1;POS.given='';toast(`Order #${no} · ${fmt(tot,2)} ${C()}`+(chg?` — change ${fmt(chg,2)}`:''),4000);posDraw();return}
+    const [doc,delta]=posApply(d,items,1,free?null:pay==='Cash'?'cash':'card',tot,free?0:dc,free?sub:0),no=((doc.orders||[]).reduce((m,o)=>Math.max(m,o.no),0))+1;
+    const ord={no,t:Date.now(),pay,total:tot,by:USER||'',...(POS.disc?{sub,why:String(POS.disc.why).trim(),...(free?{comp:sub}:{disc:dc,dk:POS.disc.k==='pct'?POS.disc.v+'%':'amount'})}:{}),...(pay==='Cash'&&POS.given!==''?{given:+POS.given}:{}),items:POS.lines.map(l=>({n:(S.data.menu[l.menu]||{}).name+(l.extras.length?' + '+l.extras.map(x=>(S.data.menu[x]||{}).name).join(' + '):''),q:l.qty,id:l.menu,x:l.extras}))};doc.orders=[...(doc.orders||[]),ord];
+    const chg=pay==='Cash'&&POS.given!==''?+POS.given-tot:null;
+    put('sales',d,doc);applyStock(delta);if(set().posAutoPrint)posReceipt(ord);POS.lines=[];POS.sel=-1;POS.given='';POS.disc=null;toast(free?`Order #${no} · free (${ord.why})`:`Order #${no} · ${fmt(tot,2)} ${C()}`+(chg?` — change ${fmt(chg,2)}`:''),4000);posDraw();return}
   else if(a==='void'){
     if(POS.voidArm!==String(v)){POS.voidArm=String(v);posDraw();return}POS.voidArm='';const d=today(),s=S.data.sales[d];if(!s)return;const o=(s.orders||[]).find(x=>x.no===+v);if(!o)return;
     const items=[];o.items.forEach(l=>{items.push([l.id,l.q]);(l.x||[]).forEach(x=>items.push([x,l.q]))});
-    const [doc,delta]=posApply(d,items,-1,o.pay==='Cash'?'cash':'card',o.total);doc.orders=(doc.orders||[]).filter(x=>x.no!==o.no);doc.voided=[...(doc.voided||[]),{...o,voidedAt:Date.now()}];
+    const [doc,delta]=posApply(d,items,-1,o.pay==='Free'?null:o.pay==='Cash'?'cash':'card',o.total,o.disc||0,o.comp||0);doc.orders=(doc.orders||[]).filter(x=>x.no!==o.no);doc.voided=[...(doc.voided||[]),{...o,voidedAt:Date.now()}];
     put('sales',d,doc);applyStock(delta);toast('Order #'+o.no+' voided');return}
   posDraw();
+}
+function shiftReport(d,scope){
+  const st=set(),w=st.posPaper==='58'?'58mm':'80mm',s=S.data.sales[d]||{},d0=new Date(d+'T00:00:00').getTime();
+  const shs=list('shifts').filter(x=>x.date===d).sort((a,b)=>(b.created||0)-(a.created||0));
+  const from=scope==='shift'&&shs.length?(+shs[0].created||d0):d0,now=Date.now();
+  const ords=(s.orders||[]).filter(o=>o.t>=from),vd=(s.voided||[]).filter(o=>(o.voidedAt||o.t)>=from);
+  const dr=list('barista').filter(x=>x.date===d&&(scope==='day'||(+x.created||0)>=from));
+  const S2=(a,f)=>a.reduce((t,x)=>t+(+f(x)||0),0),paid=ords.filter(o=>o.pay!=='Free');
+  const cash=S2(ords.filter(o=>o.pay==='Cash'),o=>o.total),card=S2(ords.filter(o=>o.pay==='Card'),o=>o.total),net=S2(paid,o=>o.total);
+  const dsc=ords.filter(o=>o.disc),fr=ords.filter(o=>o.comp),dT=S2(dsc,o=>o.disc),fT=S2(fr,o=>o.comp),gross=net+dT+fT;
+  const items={};ords.forEach(o=>(o.items||[]).forEach(i=>{const n=(S.data.menu[i.id]||{}).name||i.n;items[n]=(items[n]||0)+(+i.q||0)}));
+  const nItems=Object.values(items).reduce((a,b)=>a+b,0),out=S2(dr,x=>x.out),add=S2(dr,x=>x.in);
+  const tm=t=>new Date(t).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
+  const row=(a,b,cl)=>`<tr${cl?` class="${cl}"`:''}><td>${a}</td><td class="n">${b}</td></tr>`;
+  const why={};[...dsc,...fr].forEach(o=>{const k=(o.comp?'Free · ':'Discount · ')+(o.why||'—');why[k]=(why[k]||0)+(+o.comp||+o.disc||0)});
+  const ttl=scope==='shift'?'Shift report':'Day report';
+  const h=`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${ttl} ${d}</title><style>@page{size:${w} auto;margin:3mm}body{font-family:Inter,Arial,sans-serif;color:#000;width:${w==='58mm'?'52mm':'74mm'};margin:0 auto;font-size:12px}h1{font-size:20px;margin:4px 0 0;text-align:center}h2{font-size:13px;margin:10px 0 2px;text-transform:uppercase;letter-spacing:.04em}.c{text-align:center}.m{font-size:11px}table{width:100%;border-collapse:collapse;margin:4px 0}td{padding:2px 0;vertical-align:top}.n{text-align:right;white-space:nowrap;padding-left:6px}.l{border-top:1px dashed #000;margin:6px 0}.t td{font-size:15px;font-weight:800;padding-top:4px}.b td{font-weight:700}.w td{padding:9px 0 2px}.w .n{border-bottom:1px solid #000;min-width:28mm}</style></head><body>
+  <h1>NOT BLACK</h1><div class="c"><b>${ttl}</b></div><div class="c m">${esc(dayLab(d))} · ${tm(from)} – ${d===today()?tm(now):'end of day'}</div><div class="c m">Printed by ${esc(USER||'')} at ${tm(now)}</div><div class="l"></div>
+  <h2>Sales</h2><table>${row('Orders',ords.length)}${row('Items sold',fmt(nItems))}${row('Sales before discounts',fmt(gross,2))}${dT?row('Discounts ('+dsc.length+')','− '+fmt(dT,2)):''}${fT?row('Free drinks ('+fr.length+')','− '+fmt(fT,2)):''}${row('Net sales',fmt(net,2)+' '+esc(C()),'t')}</table>
+  <table>${row('Cash',fmt(cash,2),'b')}${row('Card',fmt(card,2),'b')}</table>
+  ${vd.length?`<div class="l"></div><h2>Voided orders</h2><table>${vd.map(o=>row('#'+o.no+' · '+tm(o.voidedAt||o.t)+(o.by?' · '+esc(o.by):'')+(o.comp?' · free':''),fmt(o.comp||o.total,2))).join('')}${row('Total voided ('+vd.length+')',fmt(S2(vd,o=>o.total),2),'b')}</table>`:''}
+  ${Object.keys(why).length?`<div class="l"></div><h2>Discounts & free</h2><table>${Object.entries(why).map(([k,v])=>row(esc(k),fmt(v,2))).join('')}</table>`:''}
+  <div class="l"></div><h2>Drawer</h2><table>${row('Cash sales',fmt(cash,2))}${add?row('Cash added','+ '+fmt(add,2)):''}${row('Paid out from the drawer','− '+fmt(out,2))}${row('Cash from this '+(scope==='shift'?'shift':'day'),fmt(cash+add-out,2),'t')}</table>
+  <table>${row('Opening cash','','w')}${row('Expected (opening + above)','','w')}${row('Counted','','w')}${row('Difference','','w')}</table>
+  ${dr.filter(x=>+x.out).length?`<div class="m">Paid out: ${dr.filter(x=>+x.out).map(x=>esc(x.note||x.category||'')+' '+fmt(x.out)).join(' · ')}</div>`:''}
+  ${nItems?`<div class="l"></div><h2>Items</h2><table>${Object.entries(items).sort((a,b)=>b[1]-a[1]).map(([n,q])=>row(esc(n),fmt(q))).join('')}</table>`:''}
+  <div class="l"></div><table>${row('Cashier signature','','w')}${row('Manager signature','','w')}</table></body></html>`;
+  if(!ords.length&&!vd.length&&!dr.length)toast('No orders '+(scope==='shift'&&shs.length?'since the last shift close at '+tm(from):'yet on '+d)+' — printing an empty report',4000);
+  const f=document.createElement('iframe');f.style.cssText='position:fixed;right:0;bottom:0;width:0;height:0;border:0';document.body.append(f);f.srcdoc=h;f.onload=()=>{try{f.contentWindow.focus();f.contentWindow.print()}catch(x){toast('Printing was blocked')}setTimeout(()=>f.remove(),60000)};
 }
 function sdAct(a){
   if(a==='allcash'||a==='allcard'||a==='restcard'){const rev=Math.round(menuAll().reduce((s,m)=>s+(+SD.q[m.id]||0)*m.price,0)*100)/100;if(!rev){toast('Type the quantities first');return}
@@ -1148,7 +1190,7 @@ function sdAct(a){
     if(cur&&(cur.orders||[]).length&&!confirm(`This day has ${cur.orders.length} order(s) from the Cashier. Saving here replaces its quantities and cash/card with what you typed. Continue?`))return;
     const lines=menuAll().filter(m=>+SD.q[m.id]>0).map(m=>({menu:m.id,name:m.name,qty:+SD.q[m.id],price:m.price,cost:Math.round(m.cost*100)/100}));
     if(!lines.length&&!cur){toast('Type at least one quantity');return}
-    const rev=lines.reduce((s,l)=>s+l.qty*l.price,0),cost=lines.reduce((s,l)=>s+l.qty*l.cost,0);
+    const rev=Math.max(0,lines.reduce((s,l)=>s+l.qty*l.price,0)-((cur&&+cur.disc)||0)-((cur&&+cur.comp)||0)),cost=lines.reduce((s,l)=>s+l.qty*l.cost,0);
     const usage=usageOf(lines),old=(cur&&cur.usage)||{},delta={};
     new Set([...Object.keys(usage),...Object.keys(old)]).forEach(k=>delta[k]=(usage[k]||0)-(old[k]||0));
     put('sales',SD.date,{...(cur||{created:Date.now()}),date:SD.date,lines,cash:SD.cash===''?'':+SD.cash,card:SD.card===''?'':+SD.card,note:SD.note,revenue:Math.round(rev*100)/100,cost:Math.round(cost*100)/100,gp:Math.round((rev/(1+vat)-cost)*100)/100,cups:lines.filter(l=>!isAddon(S.data.menu[l.menu])).reduce((s,l)=>s+l.qty,0),usage});
@@ -1171,7 +1213,7 @@ function vShifts(){
   if(S.dayView)return vDay(S.dayView);
   const rows=dayDates().map(d=>{const r=dayRecs(d);return{id:d,date:d,items:r.sl?+r.sl.cups||0:0,rev:r.sl?+r.sl.revenue||0:0,gp:r.sl?+r.sl.gp||0:0,buy:sum(r.dr,'out'),shifts:r.sh.length,diff:shDiff(r.sh)}});
   const net=rows.reduce((s,r)=>s+r.diff,0);
-  return top('Shift close',esc(monthLabel())+' · every day in one list — tap a day to see what was sold, what came in and what was bought',addBtn('barista','Add drawer purchase')+addBtn('shifts','Close a shift'))+
+  return top('Shift close',esc(monthLabel())+' · every day in one list — tap a day to see what was sold, what came in and what was bought','<button class="ghost" data-act="zshift">🖨 Shift report</button>'+addBtn('barista','Add drawer purchase')+addBtn('shifts','Close a shift'))+
   `<div class="kpis">${kpi('Days',rows.length)}${kpi('Revenue',money(sum(rows,'rev')))}${kpi('Bought from the drawer',money(sum(rows,'buy')))}${kpi('Cash over / short',`<span class="${net<-0.5?'bad':''}">${net>0?'+':''}${fmt(net,2)}</span>`,rows.filter(r=>r.diff<-0.5).length+' day(s) short')}</div>`+
   (rows.length?`<div class="days">${rows.map(r=>`<button class="dayr" data-act="day" data-d="${esc(r.date)}"><span class="dd"><b>${esc(dayLabel(r.date))}</b><small>${esc(r.date)}</small></span><span><small>Sold</small>${fmt(r.items)} items</span><span><small>Revenue</small><b>${fmt(r.rev)}</b></span><span><small>Bought</small>${fmt(r.buy)}</span><span><small>Shifts</small>${r.shifts||'—'}</span><span>${diffPill(r.diff,!r.shifts)}</span><span class="go" aria-hidden="true">›</span></button>`).join('')}</div>`:'<div class="tw"><p class="empty">No days recorded in this month yet. Record sales in Daily sales, add a drawer purchase or close a shift and the day shows up here.</p></div>');
 }
@@ -1180,11 +1222,11 @@ function vDay(d){
   const hd=(t,btn)=>`<div class="top" style="margin:28px 0 10px"><h2 style="margin:0">${t}</h2><div class="tools">${btn||''}</div></div>`;
   const addB=(col,l)=>`<button class="ghost" data-act="addday" data-col="${col}" data-d="${esc(d)}">+ ${esc(l)}</button>`;
   const lines=sl?(sl.lines||[]):[];
-  return `<div class="top"><div><button class="ghost" data-act="dayback">← All days</button><h1 style="margin-top:14px">${esc(dayLabel(d))}</h1><p class="mut">${esc(d)}</p></div><div class="tools"><button class="ghost" data-act="dayjump" data-n="-1">‹ Previous day</button><button class="ghost" data-act="dayjump" data-n="1">Next day ›</button></div></div>`+
+  return `<div class="top"><div><button class="ghost" data-act="dayback">← All days</button><h1 style="margin-top:14px">${esc(dayLabel(d))}</h1><p class="mut">${esc(d)}</p></div><div class="tools"><button class="ghost" data-act="zday" data-d="${esc(d)}">🖨 Print day report</button><button class="ghost" data-act="dayjump" data-n="-1">‹ Previous day</button><button class="ghost" data-act="dayjump" data-n="1">Next day ›</button></div></div>`+
   `<div class="kpis">${kpi('Revenue',money(rev),sl?fmt(sl.cups)+' items sold':'no sales recorded')}${kpi('Gross profit',money(gp))}${kpi('Cash / card',fmt(cash)+' / '+fmt(card))}${kpi('Bought from the drawer',money(buy),add?'Cash added '+fmt(add):'')}${kpi('Cash over / short',r.sh.length?`<span class="${diff<-0.5?'bad':''}">${diff>0?'+':''}${fmt(diff,2)}</span>`:'—',r.sh.length?r.sh.length+' shift(s) closed':'no shift closed')}</div>`+
   hd('What was sold',`<button class="ghost" data-act="dayedit" data-d="${esc(d)}">${sl?'Edit sales':'+ Record sales'}</button>`)+
   table([{h:'Item',f:x=>`<b>${esc(x.name)}</b>`},{h:'Qty',n:1,f:x=>fmt(x.qty)},{h:'Price',n:1,f:x=>fmt(x.price,2)},{h:'Total',n:1,f:x=>fmt(x.qty*x.price,2)},{h:'Cost',n:1,f:x=>fmt(x.qty*x.cost,2)},{h:'Profit',n:1,f:x=>fmt(x.qty*(x.price/(1+vat)-x.cost),2)}],lines.slice().sort((a,b)=>b.qty*b.price-a.qty*a.price),'','No sales recorded for this day.')+
-  (sl?`<p class="mut" style="margin:8px 4px 0;font-size:14px">Total ${fmt(rev,2)} · cost ${fmt(sl.cost,2)} · profit ${fmt(gp,2)}${sl.note?' · '+esc(sl.note):''}${Math.abs(cash+card-rev)>0.5&&(cash||card)?` · <span class="bad">cash + card differ from revenue by ${fmt(cash+card-rev)}</span>`:''}</p>`:'')+
+  (sl?`<p class="mut" style="margin:8px 4px 0;font-size:14px">${+sl.disc||+sl.comp?`Before discounts ${fmt(rev+(+sl.disc||0)+(+sl.comp||0),2)}${+sl.disc?' · discounts −'+fmt(sl.disc,2):''}${+sl.comp?' · free drinks −'+fmt(sl.comp,2):''} · `:''}Total ${fmt(rev,2)} · cost ${fmt(sl.cost,2)} · profit ${fmt(gp,2)}${sl.note?' · '+esc(sl.note):''}${Math.abs(cash+card-rev)>0.5&&(cash||card)?` · <span class="bad">cash + card differ from revenue by ${fmt(cash+card-rev)}</span>`:''}</p>`:'')+
   hd('Bought from the drawer',addB('barista','Add purchase'))+
   table([{h:'Category',f:x=>x.category?esc(x.category):'<span class="mut">—</span>'},{h:'What',f:x=>esc(x.note)},{h:'Paid',n:1,f:x=>+x.out?fmt(x.out,2):''},{h:'Cash added',n:1,f:x=>+x.in?fmt(x.in,2):''}],r.dr,'barista','Nothing bought from the drawer this day.')+
   hd('Shift close',addB('shifts','Close a shift'))+
@@ -1459,7 +1501,9 @@ function liveField(t){
   else if(id==='exQ'){if(EX.q!==t.value){EX.q=t.value;exPick()}}else if(id==='exQty'){EX.qty=t.value}else if(id==='exExp'){EX.exp=t.value}
   else if(t.dataset.bq!=null&&t.value!==''){const b=S.data.batches[t.dataset.bq];if(b&&+t.value!==+b.qty){if(+t.value<=0)del('batches',b.id);else put('batches',b.id,{...b,qty:+t.value})}}
   else if(id==='posQ'){if(POS.q!==t.value){POS.q=t.value;posDraw();const x=$('#posQ');if(x){x.focus();x.setSelectionRange(x.value.length,x.value.length)}}}
-  else if(id==='posGiven'){POS.given=t.value;const c=$('#posChg');if(c){const g=t.value===''?null:(+t.value)-posTot();c.innerHTML=g==null?'—':g<0?'<span class="bad">'+fmt(g,2)+'</span>':fmt(g,2)}}
+  else if(id==='posWhy'){if(POS.disc)POS.disc.why=t.value}
+  else if(id==='posDiscV'){if(POS.disc){POS.disc.v=t.value;const a=$('#posDiscT'),b=$('#posNetT'),k=$('[data-posk=charge]');if(a)a.textContent='− '+fmt(posDisc(),2);if(b)b.textContent=fmt(posNet(),2)+' '+C();if(k)k.textContent='Charge '+fmt(posNet(),2)}}
+  else if(id==='posGiven'){POS.given=t.value;const c=$('#posChg');if(c){const g=t.value===''?null:(+t.value)-posNet();c.innerHTML=g==null?'—':g<0?'<span class="bad">'+fmt(g,2)+'</span>':fmt(g,2)}}
   else if(id==='lgQ'){LG.q=t.value;LG.n=200;logRows()}else if(id==='lgW'){LG.who=t.value;LG.n=200;logRows()}else if(id==='lgS'){LG.sec=t.value;LG.n=200;logRows()}else if(id==='lgK'){LG.kind=t.value;LG.n=200;logRows()}else if(id==='lgX'){LG.warn=t.checked;LG.n=200;logRows()}
   else if(t.dataset.pol!=null){const l=PO.lines[+t.dataset.pol];if(l){l[t.dataset.pok]=t.value;PO.dirty=true;poCalc()}}
   else if(id==='poQ'){if(PO.q!==t.value){PO.q=t.value;poPickDraw()}}
@@ -1737,11 +1781,12 @@ $('#view').addEventListener('click',e=>{
     else if(d.exu){del('batches',d.exu);toast('Removed')}
     else if(d.exw){const b=S.data.batches[d.exw],i=b&&S.data.ingredients[b.ing];if(!b||!i)return;const per=toPacks(i,1);Object.assign(WS,{id:'',date:today(),kind:'ing',ref:b.ing,qty:String(per>0?Math.round((+b.qty||0)/per*100)/100:''),reason:'Expired',note:'Expired '+b.exp,q:'',fromBatch:b.id});go('waste')}
     return}
-  const ps=e.target.closest('[data-posa],[data-posx],[data-posxr],[data-posp],[data-posm],[data-poss],[data-posc],[data-posy],[data-posg],[data-posk],[data-posv],[data-posr]');if(ps){const d=ps.dataset;
+  const ps=e.target.closest('[data-posa],[data-posx],[data-posxr],[data-posp],[data-posm],[data-poss],[data-posc],[data-posy],[data-posg],[data-posk],[data-posv],[data-posr],[data-posd],[data-posz]');if(ps){const d=ps.dataset;
+    if(d.posz){shiftReport(today(),d.posz);return}
     if(d.posr){const o=((S.data.sales[today()]||{}).orders||[]).find(x=>x.no===+d.posr);if(o)posReceipt(o);return}
     if(ROLE==='view'&&!d.posc&&!d.poss){toast('View only');return}
     if(d.posa)posAct('add',d.posa);else if(d.posx)posAct('extra',d.posx);else if(d.posxr)posAct('xr',d.posxr);else if(d.posp!=null)posAct('plus',d.posp);else if(d.posm!=null)posAct('minus',d.posm);
-    else if(d.posc)posAct('cat',d.posc);else if(d.posy)posAct('pay',d.posy);else if(d.posg)posAct('given',d.posg);else if(d.posk)posAct(d.posk);else if(d.posv)posAct('void',d.posv);else if(d.poss!=null)posAct('sel',d.poss);
+    else if(d.posc)posAct('cat',d.posc);else if(d.posy)posAct('pay',d.posy);else if(d.posg)posAct('given',d.posg);else if(d.posd)posAct('disc',d.posd);else if(d.posk)posAct(d.posk);else if(d.posv)posAct('void',d.posv);else if(d.poss!=null)posAct('sel',d.poss);
     return}
   const sx=e.target.closest('[data-sx]');if(sx){const id=sx.dataset.sx,v=Math.max(0,(+SD.q[id]||0)+(+sx.dataset.d));SD.q[id]=v?String(v):'';const x=document.getElementById('sq_'+id);if(x)x.value=SD.q[id];sdCalc();return}
   const lx=e.target.closest('[data-sd],[data-sdday],[data-cca],[data-poa]');
@@ -1754,6 +1799,8 @@ $('#view').addEventListener('click',e=>{
   else if(a==='go')go(b.dataset.tab);
   else if(a==='day'){S.dayView=b.dataset.d;render();window.scrollTo(0,0)}
   else if(a==='dayback'){S.dayView='';render()}
+  else if(a==='zday'){shiftReport(b.dataset.d,'day')}
+  else if(a==='zshift'){shiftReport(today(),'shift')}
   else if(a==='dayjump'){S.dayView=shiftDay(S.dayView,+b.dataset.n);render()}
   else if(a==='dayedit'){sdLoad(b.dataset.d);go('daily-sales')}
   else if(a==='addday'){const d=b.dataset.d,c=b.dataset.col,pre={date:d};if(c==='shifts'){const sv=S.data.sales[d];pre.cashSales=sv&&sv.cash!==''?sv.cash:'';pre.paidOut=sum(list('barista').filter(x=>x.date===d),'out')||''}openForm(c,null,pre)}
