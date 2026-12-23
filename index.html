@@ -96,7 +96,7 @@ nav button[aria-current=true]{opacity:1;background:var(--bg);color:var(--ink)}
 <header>
   <div class="hin">
     <div class="brand">NOT BLACK<small>Coffee shop manager · pre-opening</small></div>
-    <div class="hr"><span id="sync">Loading…</span><button type="button" id="rfb" title="Refresh — send waiting changes and load the latest" aria-label="Refresh">↻ Refresh</button><select id="mon" aria-label="Month"></select><button type="button" id="allm" aria-pressed="false">All months</button></div>
+    <div class="hr"><span id="sync">Loading…</span><button type="button" id="rfb" title="Refresh — send waiting changes and load the latest" aria-label="Refresh">↻ Refresh</button><button type="button" id="qab" title="Add a new menu item in one step">＋ Item</button><select id="mon" aria-label="Month"></select><button type="button" id="allm" aria-pressed="false">All months</button></div>
   </div>
   <nav id="tabs" aria-label="Sections"></nav>
 </header>
@@ -193,6 +193,7 @@ dialog::backdrop{background:rgb(0 0 0/.45)}
 @media(max-width:520px){#dlgF{grid-template-columns:minmax(0,1fr)}}
 .df{display:flex;gap:10px;padding:14px 18px;border-top:1px solid var(--line)}
 .df .sp{flex:1}
+.qab{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:18px;max-height:66vh;overflow:auto}.qab .wide{grid-column:1/-1}.qab label{display:flex;flex-direction:column;gap:5px;font-size:13px;color:var(--mut);font-weight:500}.qab input:not([type=radio]){border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:9px 10px;font-size:16px;color:var(--ink)}.qat{display:grid;grid-template-columns:1fr 1fr;gap:8px}.qat label{flex-direction:row!important;align-items:flex-start;gap:8px!important;border:1px solid var(--line);border-radius:10px;padding:10px;color:var(--ink)!important;cursor:pointer}.qat label:has(input:checked){border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}.qat small{display:block;color:var(--mut);font-weight:400}.qab [hidden]{display:none!important}@media(max-width:520px){.qab,.qat{grid-template-columns:minmax(0,1fr)}}body.cash #qab,body.ro #qab,body.ro [data-act=qadd]{display:none!important}
 #dlgDel{background:transparent;color:var(--bad);border-color:var(--bad)}
 .rech{font-weight:700;color:var(--ink);font-size:15px;margin:4px 0 8px}
 .recl{display:grid;grid-template-columns:minmax(0,1fr) 90px 34px 40px;gap:8px;align-items:center;margin-bottom:8px}
@@ -301,6 +302,7 @@ async function loadAll(){
 }
 async function poll(){if(document.hidden||Q.length||flushing||!CODE||!S.ready)return;try{const j=await apiGet({action:'rev'});if(j.ok&&j.rev!==REV)await loadAll()}catch(e){}}
 setInterval(poll,20000);
+$('#qab').addEventListener('click',()=>openQuick());
 $('#rfb').addEventListener('click',async()=>{const b=$('#rfb');b.disabled=true;b.textContent='↻ Refreshing…';try{saveLocal();if(Q.length&&navigator.onLine!==false)await Promise.race([flush(),new Promise(r=>setTimeout(r,5000))])}catch(e){}location.reload()});
 addEventListener('online',()=>{setSync(Q.length?'Back online — sending…':'Back online');flush();poll();if(!S.ready&&CODE)loadAll().catch(()=>{})});
 addEventListener('offline',()=>setSync(offLbl()));
@@ -454,6 +456,54 @@ $('#dlgForm').addEventListener('submit',e=>{
 });
 $('#dlgDel').onclick=()=>{if(!cur||!cur.id)return;if(!delArm){delArm=true;$('#dlgDel').textContent='Tap again to delete';return}del(cur.col,cur.id);dlg.close();toast('Deleted')};
 $('#dlgC').onclick=$('#dlgX').onclick=()=>dlg.close();
+
+/* quick add item — one form: name, category (pick or new), buy price, selling price */
+function openQuick(){
+  if(ROLE==='view'||ROLE==='cashier'){toast('Only managers can add items');return}
+  const mc=cats('menuCats'),d=document.createElement('dialog');
+  d.innerHTML=`<form method="dialog"><div class="dh"><h2>Add an item</h2><button type="button" class="ghost" data-x aria-label="Close">✕</button></div>
+  <div class="qab">
+  <label class="wide">Item name<input data-q="name" autocomplete="off" placeholder="e.g. Pepsi"></label>
+  <label class="wide">Category — pick one or type a new one<input data-q="cat" list="qaCats" autocomplete="off" placeholder="e.g. Soft Drinks"><datalist id="qaCats">${mc.map(c=>`<option value="${esc(c)}">`).join('')}</datalist></label>
+  <div class="wide qat"><label><input type="radio" name="qak" value="ready" checked><span><b>Ready item</b><small>Sold as you buy it — can, bottle, snack</small></span></label><label><input type="radio" name="qak" value="made"><span><b>Made here</b><small>Coffee, juice… you add the recipe after</small></span></label></div>
+  <label data-r>Buy price (EGP)<input data-q="buy" type="number" step="any" min="0" inputmode="decimal" placeholder="e.g. 360 for a carton"></label>
+  <label data-r>How many pieces for that price<input data-q="pcs" type="number" step="any" min="1" inputmode="decimal" value="1"></label>
+  <label>Selling price (EGP)<input data-q="price" type="number" step="any" min="0" inputmode="decimal" placeholder="e.g. 30"></label>
+  <label data-r>In stock now (pieces)<input data-q="stk" type="number" step="any" min="0" inputmode="decimal" placeholder="optional"></label>
+  <p class="wide mut" data-info style="margin:0;font-size:13px"></p>
+  </div>
+  <div class="df"><span class="sp"></span><button type="button" class="ghost" data-x>Cancel</button><button type="submit">Add item</button></div></form>`;
+  document.body.append(d);d.showModal();d.addEventListener('close',()=>d.remove());
+  const q=k=>d.querySelector('[data-q="'+k+'"]'),num=k=>q(k).value===''?'':+q(k).value,kind=()=>d.querySelector('input[name=qak]:checked').value;
+  const info=()=>{const r=kind()==='ready';d.querySelectorAll('[data-r]').forEach(e=>e.hidden=!r);
+    const b=num('buy'),n=+num('pcs')||1,p=num('price'),net=p===''?NaN:p/(1+VAT());let t='';
+    if(r&&b!==''){const c=b/n;t='Cost per piece '+fmt(c,2)+' EGP';if(isFinite(net)&&net>0)t+=' · profit '+fmt(net-c,2)+' EGP a piece ('+pct((net-c)/net)+')'}
+    else if(!r)t='After you add it, the recipe opens so you can pick what goes in it.';
+    d.querySelector('[data-info]').textContent=t};
+  d.addEventListener('input',info);d.addEventListener('change',info);info();setTimeout(()=>q('name').focus(),30);
+  d.addEventListener('click',e=>{if(e.target.closest('[data-x]'))d.close()});
+  d.querySelector('form').addEventListener('submit',e=>{e.preventDefault();
+    const name=q('name').value.trim(),cat=q('cat').value.trim().replace(/\s+/g,' '),r=kind()==='ready',price=num('price'),buy=num('buy'),pcs=+num('pcs')||1,stk=num('stk');
+    if(!name){toast('Write the item name');q('name').focus();return}
+    if(!cat){toast('Pick or type a category');q('cat').focus();return}
+    if(r&&price===''){toast('Write the selling price');q('price').focus();return}
+    const low=s=>s.toLowerCase();
+    if(Object.values(S.data.menu||{}).some(m=>m&&low(String(m.name||'').trim())===low(name))&&!confirm('There is already a menu item called “'+name+'”. Add another one?'))return;
+    let c=mc.find(x=>low(x)===low(cat));
+    if(!c){c=cat;const l=mc.slice(),ai=l.findIndex(x=>/^add-?ons?$/i.test(x)||/^other$/i.test(x));if(ai<0)l.push(c);else l.splice(ai,0,c);put('settings','main',{...(S.data.settings.main||{}),menuCats:l.join(', ')})}
+    const now=Date.now(),mid=uid();let lines=[];
+    if(r){const ic=cats('ingCats'),icat=ic.find(x=>/bever|drink/i.test(x))&&/drink|soda|juice|water|bever/i.test(c+' '+name)?ic.find(x=>/bever|drink/i.test(x)):(ic.find(x=>/^other$/i.test(x))||'');
+      let ing=Object.values(S.data.ingredients||{}).find(x=>x&&low(String(x.name||'').trim())===low(name));
+      if(ing){if(buy!=='')put('ingredients',ing.id,{...ing,packPrice:buy,packSize:pcs})}
+      else{const iid=uid();ing={id:iid,name,category:icat,packPrice:buy,packSize:pcs,unit:'pc',stock:stk===''?0:Math.round(stk/pcs*1000)/1000,min:'',supplier:'',created:now};put('ingredients',iid,ing)}
+      lines=[{ing:ing.id,qty:1}]}
+    put('menu',mid,{name,category:c,margin:'',pmode:'margin',price,units:'',notes:'',lines,method:'',created:now});
+    d.close();
+    if(r)toast('Added “'+name+'” — it’s in the cashier now'+(buy===''?' (add the buy price later to see the profit)':''),4200);
+    else{toast('Added “'+name+'” — now pick what goes in it',4200);setTimeout(()=>{try{pbLoad(mid);go('pricing')}catch(_){}},60)}
+    try{render()}catch(_){}
+  });
+}
 
 /* recipe editor */
 function drawRecInit(el,o){REC=(o.lines||[]).map(l=>({...l}));if(!REC.length)REC.push({ing:'',qty:''});drawRec()}
@@ -655,13 +705,13 @@ function vIng(){
 
 function ingMenuSection(){
   const a=menuAll();
-  return `<div class="top" style="margin:30px 0 10px"><div><h2 style="margin:0">Menu items</h2><p class="mut" style="font-size:14px">What each item costs from these ingredients — tap an item to see the breakdown</p></div><div class="tools"><button data-act="pbopen" data-id="">+ Add menu item</button></div></div>`+
+  return `<div class="top" style="margin:30px 0 10px"><div><h2 style="margin:0">Menu items</h2><p class="mut" style="font-size:14px">What each item costs from these ingredients — tap an item to see the breakdown</p></div><div class="tools"><button data-act="qadd">＋ Quick add item</button><button class="ghost" data-act="pbopen" data-id="">+ Add menu item</button></div></div>`+
   (a.length?`<div class="days">${a.map((m,i)=>{const tot=m.cost||0;return (i===0||(a[i-1].category||'')!==(m.category||'')?`<div class="mih">${esc(m.category||'Other')}</div>`:'')+`<details class="mi"><summary><span><b>${esc(m.name)}</b><small>${esc(m.category||'')}</small></span><span><small>${m.ohOn?'Full cost':'Cost'}</small>${m.lines.length?fmt(m.ohOn?m.full+m.tax:tot,2):'—'}</span><span><small>Price</small>${m.price?fmt(m.price):'—'}</span><span><small>${m.ohOn?'Net margin':'Margin'}</small>${pct(m.pm)}</span><span><span class="pill ${m.status==='OK'?'k':'x'}">${esc(m.status)}</span></span></summary><div class="mib">${m.lines.length?`<div class="scroll"><table><thead><tr><th>Ingredient</th><th class="n">Qty</th><th class="n">Unit cost</th><th class="n">Cost</th><th class="n">Share</th></tr></thead><tbody>${costRows(m)}</tbody></table></div>`:'<p class="mut">No recipe yet.</p>'}<div class="tools" style="margin-top:10px"><button class="ghost" data-act="pbopen" data-id="${esc(m.id)}">Edit recipe &amp; price</button><button class="ghost" data-act="card" data-id="${esc(m.id)}">Cost card</button></div></div></details>`}).join('')}</div>`:'<div class="tw"><p class="empty">No menu items yet — add one and build its recipe from the ingredients above.</p></div>');
 }
 function vMenu(){
   const a=menuAll(),costed=a.filter(m=>isFinite(m.cp)&&m.status!=='No recipe'),att=a.filter(m=>m.status!=='OK').length;
   const avg=costed.length?costed.reduce((s,m)=>s+m.cp,0)/costed.length:NaN;
-  return top('Menu costing','Cost from the recipe, price from your target margin — or fix a price yourself and see the margin',search('Search menu')+addBtn('menu','Add menu item'))+
+  return top('Menu costing','Cost from the recipe, price from your target margin — or fix a price yourself and see the margin',search('Search menu')+'<button data-act="qadd">＋ Quick add item</button>'+addBtn('menu','Add menu item'))+
   `<div class="kpis">${kpi('Menu items',a.length)}${kpi('Avg. cost %',isFinite(avg)?pct(avg):'—','of price before VAT')}${kpi('Need attention',att)}${kpi('VAT / default margin',set().vat+'% / '+set().margin+'%')}</div>`+
   table([{h:'Item',f:r=>`<b>${esc(r.name)}</b>`,s:r=>r.name+' '+r.category},{h:'Category',f:r=>esc(r.category)},
     {h:'Ingredients',n:1,f:r=>r.lines.length?fmt(r.cost,2):'—'},
@@ -1836,7 +1886,8 @@ $('#view').addEventListener('click',e=>{
   const pb=e.target.closest('[data-pb],[data-plrm],[data-pbload]');
   if(pb){if(pb.dataset.pb)pbAct(pb.dataset.pb,pb);else if(pb.dataset.plrm!=null){PB.lines.splice(+pb.dataset.plrm,1);if(!PB.lines.length)PB.lines.push({ing:'',qty:''});pbLinesDraw();pbCalc()}else{pbLoad(pb.dataset.pbload);pbDraw();pbListDraw();window.scrollTo(0,0)}return}
   const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act;
-  if(a==='add')openForm(b.dataset.col);
+  if(a==='qadd')openQuick();
+  else if(a==='add')openForm(b.dataset.col);
   else if(a==='edit')openForm(b.dataset.col,b.dataset.id);
   else if(a==='go')go(b.dataset.tab);
   else if(a==='day'){S.dayView=b.dataset.d;render();window.scrollTo(0,0)}
