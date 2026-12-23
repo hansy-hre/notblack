@@ -77,7 +77,7 @@ body.ro [data-oha],body.ro [data-ohrm]{display:none!important}
 .pbgh+.pbi{border-top:0}
 .seg2{display:flex;gap:6px}.seg2 button{flex:1;min-height:44px}.wpick{margin-top:6px;max-height:300px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:0 8px}.wsel{display:flex;justify-content:space-between;align-items:center;gap:10px;border:1px solid var(--ink);border-radius:10px;padding:10px 12px;background:var(--soft)}.wsel small{display:block;color:var(--mut);font-size:12px}.wsel b{font-size:17px}
 .wr button{min-height:38px}.wact{display:flex;gap:6px;justify-content:flex-end}
-.ppl{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1.3fr) auto;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}.pplh{font-size:12px;color:var(--mut);font-weight:600}.pplpg{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;padding:2px 0 6px}.pplpg[hidden]{display:none}.pplpg label{display:flex!important;flex-direction:row!important;gap:6px;align-items:center;font-size:13px;color:var(--ink)}.pplpg input[type=checkbox]{width:18px!important;height:18px!important;min-height:0!important;margin:0;padding:0}body.cash #mon,body.cash #allm{display:none!important}body.off #sync{background:#b42318;color:#fff;padding:4px 10px;border-radius:999px;font-weight:600}.lgp td,.lgp th{white-space:nowrap}.pplc{display:flex;gap:4px}.pplc .ed{min-width:36px}.pplb{display:flex;gap:6px;justify-content:flex-end;align-items:center}.pplnew{border:1px dashed var(--line);border-radius:10px;padding:8px}
+.ppl{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1.3fr) auto;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}.pplh{font-size:12px;color:var(--mut);font-weight:600}.pplpg{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;padding:2px 0 6px}.pplpg[hidden]{display:none}.pplpg label{display:flex!important;flex-direction:row!important;gap:6px;align-items:center;font-size:13px;color:var(--ink)}.pplpg input[type=checkbox]{width:18px!important;height:18px!important;min-height:0!important;margin:0;padding:0}body.cash #mon,body.cash #allm{display:none!important}#rfb{white-space:nowrap}body.off #sync{background:#b42318;color:#fff;padding:4px 10px;border-radius:999px;font-weight:600}.lgp td,.lgp th{white-space:nowrap}.pplc{display:flex;gap:4px}.pplc .ed{min-width:36px}.pplb{display:flex;gap:6px;justify-content:flex-end;align-items:center}.pplnew{border:1px dashed var(--line);border-radius:10px;padding:8px}
 @media(max-width:700px){.ppl{grid-template-columns:1fr 1fr}.pplh{display:none}}
 .poh2{display:flex;align-items:center;gap:10px;justify-content:space-between}
 .pol{display:grid;grid-template-columns:minmax(0,1fr) 90px 110px 90px 40px;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px}.pol small{display:block;color:var(--mut);font-size:12px;margin-top:2px}.pol button{min-height:40px;padding:0;background:transparent;color:var(--ink);border-color:var(--line)}.polh{font-size:12px;color:var(--mut);font-weight:600;margin-top:14px}
@@ -96,7 +96,7 @@ nav button[aria-current=true]{opacity:1;background:var(--bg);color:var(--ink)}
 <header>
   <div class="hin">
     <div class="brand">NOT BLACK<small>Coffee shop manager · pre-opening</small></div>
-    <div class="hr"><span id="sync">Loading…</span><select id="mon" aria-label="Month"></select><button type="button" id="allm" aria-pressed="false">All months</button></div>
+    <div class="hr"><span id="sync">Loading…</span><button type="button" id="rfb" title="Refresh — send waiting changes and load the latest" aria-label="Refresh">↻ Refresh</button><select id="mon" aria-label="Month"></select><button type="button" id="allm" aria-pressed="false">All months</button></div>
   </div>
   <nav id="tabs" aria-label="Sections"></nav>
 </header>
@@ -299,6 +299,7 @@ async function loadAll(){
 }
 async function poll(){if(document.hidden||Q.length||flushing||!CODE||!S.ready)return;try{const j=await apiGet({action:'rev'});if(j.ok&&j.rev!==REV)await loadAll()}catch(e){}}
 setInterval(poll,20000);
+$('#rfb').addEventListener('click',async()=>{const b=$('#rfb');b.disabled=true;b.textContent='↻ Refreshing…';try{saveLocal();if(Q.length&&navigator.onLine!==false)await Promise.race([flush(),new Promise(r=>setTimeout(r,5000))])}catch(e){}location.reload()});
 addEventListener('online',()=>{setSync(Q.length?'Back online — sending…':'Back online');flush();poll();if(!S.ready&&CODE)loadAll().catch(()=>{})});
 addEventListener('offline',()=>setSync(offLbl()));
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});document.addEventListener('visibilitychange',()=>{if(!document.hidden){poll();flush()}});
