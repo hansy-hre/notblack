@@ -134,6 +134,7 @@ td.n,th.n{text-align:end;font-variant-numeric:tabular-nums;white-space:nowrap}
 tr:hover td{background:color-mix(in srgb,var(--soft) 50%,transparent)}
 .tw{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:6px 10px}
 .ed{min-height:32px;padding:3px 10px;font-size:13px;background:transparent;color:var(--ink);border-color:var(--line)}
+.mxq{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin:0 0 16px}.mxq .card h3{margin:0 0 2px;font-size:16px}.mxq .card p{margin:0 0 8px;font-size:13px;color:var(--mut)}.mxq ul{margin:0;padding:0;list-style:none;font-size:14px}.mxq li{padding:3px 0;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:8px}
 .pill{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:99px;border:1px solid var(--line);white-space:nowrap}
 .pill.x{border-color:var(--bad);color:var(--bad)}.pill.k{border-color:var(--ok);color:var(--ok)}
 .tools{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
@@ -682,6 +683,27 @@ function vRecipes(){
   (sh.length?`<div class="recg">${sh.map(m=>`<div class="card recc"><div class="rch"><div><h2>${esc(m.name)}</h2><span class="mut">${esc(m.category||'')}</span></div><button class="ed" data-act="pbopen" data-id="${esc(m.id)}">Edit</button></div>
     <table>${m.lines.map(l=>`<tr><td>${esc(l.name)}</td><td class="n">${l.qty<0?'− ':''}${fq(Math.abs(l.qty))} ${esc(l.u)}</td></tr>`).join('')||'<tr><td class="mut">No ingredients yet</td></tr>'}</table>
     ${m.method?`<ol>${String(m.method).split('\n').map(s=>s.trim()).filter(Boolean).map(s=>`<li>${esc(s)}</li>`).join('')}</ol>`:'<p class="mut" style="font-size:13px">No method yet — add it in Price builder.</p>'}</div>`).join('')}</div>`:'<div class="tw"><p class="empty">No items in this category.</p></div>');
+}
+const MX={p:'30'};
+function vMix(){
+  const vat=VAT(),d0=new Date(Date.now()-29*864e5).toISOString().slice(0,10);
+  const sales=list('sales').filter(x=>MX.p==='all'?1:MX.p==='m'?String(x.date||'').startsWith(S.month||today().slice(0,7)):String(x.date||'')>=d0);
+  const sold={},rev={},prof={};sales.forEach(s=>(s.lines||[]).forEach(l=>{const q=+l.qty||0;sold[l.menu]=(sold[l.menu]||0)+q;rev[l.menu]=(rev[l.menu]||0)+q*(+l.price||0);prof[l.menu]=(prof[l.menu]||0)+q*((+l.price||0)/(1+vat)-(+l.cost||0))}));
+  const items=menuAll().filter(x=>!isAddon(x)&&x.price>0&&x.lines.length).map(x=>({...x,q:sold[x.id]||0,rv:rev[x.id]||0,pr:prof[x.id]!=null?prof[x.id]:0}));
+  const N=items.length,Q=items.reduce((t,x)=>t+x.q,0),has=Q>0;
+  const avgCM=has?items.reduce((t,x)=>t+x.q*x.gp,0)/Q:(N?items.reduce((t,x)=>t+x.gp,0)/N:0),popT=N?0.7/N:0;
+  const CL={star:['⭐ Stars','Sell a lot and earn well — keep them exactly as they are and keep them easy to find.'],plow:['🐴 Workhorses','Sell a lot but earn little — raise the price a little or make the recipe cheaper.'],puzzle:['❓ Hidden gems','Earn well but don’t sell — put them first on the menu and suggest them at the counter.'],dog:['🐕 Weak','Sell little and earn little — think about changing them or taking them off.']};
+  items.forEach(x=>{x.mix=has?x.q/Q:NaN;const hp=has&&x.mix>=popT,hm=x.gp>=avgCM;x.cl=!has?(hm?'':'') :hp?(hm?'star':'plow'):(hm?'puzzle':'dog');x.tryP=Math.ceil((x.cost+avgCM)*(1+vat)/5)*5});
+  const per=[['30','Last 30 days'],['m',S.month?'Selected month':'This month'],['all','All time']].map(([k,l])=>`<button type="button" class="${MX.p===k?'':'ghost'}" data-act="mixp" data-p="${k}">${l}</button>`).join('');
+  const tot=items.reduce((t,x)=>t+x.pr,0);
+  const act=x=>x.cl==='plow'?(x.tryP>x.price?'Try '+fmt(x.tryP)+' (now '+fmt(x.price)+')':'Make the recipe cheaper'):x.cl==='puzzle'?'Promote it':x.cl==='dog'?'Rework or remove':x.cl==='star'?'Keep':'';
+  const quad=has?`<div class="mxq">${['star','plow','puzzle','dog'].map(k=>{const L=items.filter(x=>x.cl===k).sort((a,b)=>b.q-a.q);return `<div class="card"><h3>${CL[k][0]} <span class="mut" style="font-size:13px">(${L.length})</span></h3><p>${CL[k][1]}</p><ul>${L.slice(0,8).map(x=>`<li><span>${esc(x.name)}</span><span class="mut">${fmt(x.q)} sold · ${fmt(x.gp)}/item</span></li>`).join('')||'<li class="mut">None</li>'}${L.length>8?`<li class="mut">+ ${L.length-8} more below</li>`:''}</ul></div>`}).join('')}</div>`:
+    `<div class="card" style="margin-bottom:16px"><p style="margin:0">No sales ${MX.p==='all'?'yet':'in this period'} — the sorting into ⭐ 🐴 ❓ 🐕 starts once drinks are sold. For now the table shows which items earn the most per cup.</p></div>`;
+  const rows=items.slice().sort((a,b)=>has?(b.pr-a.pr)||(b.gp-a.gp):(b.gp-a.gp));
+  return top('Menu analysis','Which items to push, which to fix and which to drop — by how much they sell and how much each one earns',`<div class="tools">${per}</div>`)+
+  (has&&Q<200?`<p class="mut" style="font-size:13px;margin:0 0 10px">Only ${fmt(Q)} items sold in this period — the groups get reliable after a couple of weeks of sales.</p>`:'')+`<div class="kpis">${kpi('Items on the menu',fmt(N),'add-ons not counted')}${kpi('Sold',has?fmt(Q):'—',has?sales.length+' day(s)':'no sales yet')}${kpi('Average profit / item',money(avgCM),has?'weighted by what sold':'simple average of the menu')}${kpi('Profit from drinks',has?money(tot):'—','after ingredients, before fixed costs')}</div>`+quad+
+  `<div class="card"><h2>All items</h2><div class="scroll"><table><thead><tr><th>Item</th><th>Category</th><th class="n">Sold</th><th class="n">Share</th><th class="n">Price</th><th class="n">Cost</th><th class="n">Profit / item</th><th class="n">Margin</th><th class="n">Total profit</th><th>Group</th><th>What to do</th></tr></thead><tbody>${rows.map(x=>`<tr><td><b>${esc(x.name)}</b></td><td>${esc(x.category||'')}</td><td class="n">${has?fmt(x.q):'—'}</td><td class="n">${has?pct(x.mix):'—'}</td><td class="n">${fmt(x.price)}</td><td class="n">${fmt(x.cost,2)}</td><td class="n ${x.gp<avgCM?'bad':''}">${fmt(x.gp,2)}</td><td class="n">${pct(x.gm)}</td><td class="n">${has?fmt(x.pr):'—'}</td><td>${x.cl?CL[x.cl][0]:'<span class="mut">'+(x.gp>=avgCM?'Above average':'Below average')+'</span>'}</td><td>${esc(act(x))}</td></tr>`).join('')}</tbody></table></div>
+  <p class="mut" style="font-size:13px;margin:10px 0 0">Profit / item = price without VAT − ingredients (today’s costs). An item counts as “sells a lot” when its share is at least 70% of an equal share (${has?pct(popT):'—'}), and as “earns well” when its profit / item is at or above the average (${fmt(avgCM,2)} ${esc(C())}). “Try” = the price that brings it up to the average profit.</p></div>`;
 }
 function vCard(){
   const a=menuAll();
@@ -1734,9 +1756,9 @@ function pyAct(a){
   pyCalc();toast('Salaries posted to Expenses');
 }
 
-const VIEWS={dashboard:['Dashboard',vDash],pos:['Cashier',vPOS],report:['Month report',vReport],'p-and-l':['P&L',vPL],'daily-sales':['Daily sales',vSales],'shift-close':['Shift close',vShifts],'pre-opening':['Pre-opening',vSetup],expenses:['Expenses',vExp],staff:['Staff & payroll',vStaff],ingredients:['Ingredients & stock',vIng],'stock-count':['Stock count',vCount],'purchase-order':['Purchase order',vPO],suppliers:['Suppliers',vSup],expiry:['Expiry dates',vExpiry],menu:['Menu costing',vMenu],pricing:['Price builder',vPrice],'cost-card':['Cost card',vCard],recipes:['Recipes',vRecipes],overhead:['Fixed costs',vOH],payback:['Payback',vPayback],'break-even':['Break-even',vBE],waste:['Waste',vWaste],prefs:['Settings',vSet],log:['Activity log',vLog]};
+const VIEWS={dashboard:['Dashboard',vDash],pos:['Cashier',vPOS],report:['Month report',vReport],'p-and-l':['P&L',vPL],'daily-sales':['Daily sales',vSales],'shift-close':['Shift close',vShifts],'pre-opening':['Pre-opening',vSetup],expenses:['Expenses',vExp],staff:['Staff & payroll',vStaff],ingredients:['Ingredients & stock',vIng],'stock-count':['Stock count',vCount],'purchase-order':['Purchase order',vPO],suppliers:['Suppliers',vSup],expiry:['Expiry dates',vExpiry],menu:['Menu costing',vMenu],pricing:['Price builder',vPrice],'cost-card':['Cost card',vCard],'menu-mix':['Menu analysis',vMix],recipes:['Recipes',vRecipes],overhead:['Fixed costs',vOH],payback:['Payback',vPayback],'break-even':['Break-even',vBE],waste:['Waste',vWaste],prefs:['Settings',vSet],log:['Activity log',vLog]};
 
-const GROUPS=[['dashboard','Dashboard',['dashboard']],['report','Reports',['report','p-and-l','break-even','payback']],['pos','Cashier',['pos']],['daily-sales','Sales',['daily-sales','shift-close']],['expenses','Expenses',['expenses','overhead','pre-opening','staff']],['ingredients','Stock',['ingredients','stock-count','purchase-order','suppliers','expiry','waste']],['menu','Menu',['menu','recipes','pricing','cost-card']],['prefs','Settings',['prefs','log']]];
+const GROUPS=[['dashboard','Dashboard',['dashboard']],['report','Reports',['report','p-and-l','break-even','payback']],['pos','Cashier',['pos']],['daily-sales','Sales',['daily-sales','shift-close']],['expenses','Expenses',['expenses','overhead','pre-opening','staff']],['ingredients','Stock',['ingredients','stock-count','purchase-order','suppliers','expiry','waste']],['menu','Menu',['menu','recipes','pricing','cost-card','menu-mix']],['prefs','Settings',['prefs','log']]];
 const grpOf=t=>GROUPS.find(g=>g[2].includes(t))||GROUPS[0];
 function subnav(){if(ROLE==='cashier')return '';const g=grpOf(S.tab);return g[2].length>1?`<div class="subnav">${g[2].map(k=>`<button data-tab="${k}" aria-current="${k===S.tab}">${esc(VIEWS[k][0])}</button>`).join('')}</div>`:''}
 function render(){
@@ -1819,6 +1841,7 @@ $('#view').addEventListener('click',e=>{
   else if(a==='go')go(b.dataset.tab);
   else if(a==='day'){S.dayView=b.dataset.d;render();window.scrollTo(0,0)}
   else if(a==='dayback'){S.dayView='';render()}
+  else if(a==='mixp'){MX.p=b.dataset.p;render()}
   else if(a==='zday'){shiftReport(b.dataset.d,'day')}
   else if(a==='zshift'){shiftReport(today(),'shift')}
   else if(a==='dayjump'){S.dayView=shiftDay(S.dayView,+b.dataset.n);render()}
