@@ -112,7 +112,7 @@ h2{font-size:20px;margin:0 0 12px}
 .kpi>span{display:block;font-size:13px;color:var(--mut)}
 .kpi b{display:block;font-size:clamp(22px,3vw,28px);letter-spacing:-.01em;margin-top:2px}
 .kpi i{font-style:normal;font-size:13px;color:var(--mut)}
-.hero{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:16px;margin-bottom:16px}
+.hero{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin-bottom:16px}
 .hero .big{font-size:clamp(40px,7vw,68px);font-weight:800;letter-spacing:-.03em;line-height:1}
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(380px,100%),1fr));gap:16px}
 @media(max-width:760px){.hero{grid-template-columns:minmax(0,1fr)}}
@@ -575,6 +575,7 @@ function vDash(){
   <div class="hero">
     <div class="card"><span class="mut">Total spend · ${esc(monthLabel())}</span><div class="big">${fmt(total)}</div><span class="mut">${esc(C())} · fixed + operating + drawer purchases</span></div>
     <div class="card"><span class="mut">Pre-opening · total</span><div class="big">${fmt(sa)}</div><span class="mut">${esc(C())} · paid ${fmt(spd)}${sa-spd>0.5?' · not paid yet '+fmt(sa-spd):''}</span></div>
+    ${(()=>{try{return tgHero(tgStatus(),1).replace('<div class="card">','<div class="card" data-act="go" data-tab="payback" style="cursor:pointer" title="Open Payback">')}catch(e){return ''}})()}
   </div>
   <div class="kpis">
     ${kpi('Sales',money(sRev),sl.length+' day(s) recorded')}${kpi('Gross profit',money(sGp))}${S.month?kpi('Net profit',`<span class="${plFor(S.month).np<0?'bad':''}">${acc(plFor(S.month).np)}</span>`,'see P&L'):''}${kpi('Fixed',money(fixed))}${kpi('Operating',money(op))}${kpi('Drawer purchases',money(bOut))}
@@ -874,7 +875,7 @@ function ohInfo(){
 }
 function ohSave(p){if(ROLE==='view'){toast('View only');return}const st=S.data.settings.main||{},c=ohCfg();put('settings','main',{...st,oh:{on:c.on,units:c.units,tax:c.tax,invest:c.invest,months:c.months,days:c.days,rows:c.rows.map(r=>({id:r.id||uid(),name:r.name||'',src:r.src||'',kw:r.kw||'',amount:r.amount??''})),...p}})}
 function vOH(){return top('Fixed costs','Rent, water, electricity, salaries, transport… per month ÷ the units you choose = fixed cost per unit, added on top of each item’s variable cost (its ingredients)')+'<div class="pbg"><div class="card pb" id="ohEd"></div><div class="card" id="ohOut"></div></div>'}
-function vPayback(){return top('Payback','How much you put in, how fast you want it back, and what that means every month and every day')+'<div class="card pb" id="tgEd"></div>'}
+function vPayback(){return top('Payback','How much you put in, how fast you want it back, and what that means every month and every day')+'<div id="tgHero"></div><div class="card pb" id="tgEd"></div>'}
 function tgAuto(){
   const open=list('sales').map(x=>x.date).filter(Boolean).sort()[0]||'',pre=sum(list('setup'),'actual');
   const ex=sum(list('expenses').filter(e=>!open||String(e.date)<open),'amount');
@@ -887,7 +888,26 @@ function tgDraw(){
   <p class="mut" style="font-size:13px;margin:6px 0 0">Blank = Pre-opening ${esc(fmt(A.pre))} + expenses ${A.open?'before opening':'so far'} ${esc(fmt(A.ex))} = ${esc(fmt(A.v))} ${esc(C())}.</p><div id="tgOut"></div>`;
   tgCalc();
 }
+function tgStatus(){
+  const c=ohCfg(),A=tgAuto(),O=ohInfo(),inv=+c.invest>0?+c.invest:A.v,run=O.total,sl=list('sales').filter(s=>s.date);
+  const open=(set().openDate||sl.map(s=>s.date).sort()[0]||'');if(!open)return{inv,open:'',back:0,run};
+  const t0=new Date(open+'T00:00:00'),days=Math.max(1,Math.floor((Date.now()-t0.getTime())/864e5)+1);
+  const gp=sl.filter(s=>s.date>=open).reduce((t,s)=>t+(+s.gp||0)-(+s.revenue||0)/(1+VAT())*O.taxR,0),back=gp-run*days/30,pace=back/days;
+  const left=Math.max(0,inv-back),dLeft=pace>0?left/pace:Infinity,end=isFinite(dLeft)?new Date(Date.now()+dLeft*864e5):null;
+  return{inv,open,days,gp,run,back,pace,left,dLeft,end,pctv:inv>0?Math.max(0,Math.min(1,back/inv)):0};
+}
+function tgHero(T,small){
+  if(!T.open)return `<div class="card"${small?'':' style="margin-bottom:16px"'}><span class="mut">Payback</span><div class="big">0%</div><span class="mut">${fmt(T.inv)} ${esc(C())} to get back · starts counting with the first day of sales</span></div>`;
+  const dl=T.end?T.end.toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}):'';
+  const yrs=isFinite(T.dLeft)?(T.dLeft>=365?fmt(T.dLeft/365,1)+' years':fmt(Math.ceil(T.dLeft/30.4))+' months'):'';
+  return `<div class="card"${small?'':' style="margin-bottom:16px"'}><span class="mut">Payback · ${fmt(T.days)} day(s) since opening</span><div class="big"${T.back<0?' style="color:var(--bad)"':''}>${pct(T.back/T.inv)}</div>
+  <div class="prog"><div style="width:${(T.pctv*100).toFixed(1)}%"></div></div>
+  <span class="mut">${T.back>=0?'Back so far <b>'+fmt(T.back)+'</b>':'<b class="bad">Behind by '+fmt(-T.back)+'</b> — profit hasn’t covered the fixed costs yet'} of ${fmt(T.inv)} ${esc(C())} · ${T.left>0?'still to go '+fmt(T.left):'all back'}</span>
+  ${small?'':`<div class="kpis" style="margin-top:14px">${kpi('At this pace',T.pace>0?(T.left>0?yrs:'Done'):'—',T.pace>0?(T.left>0?'around '+dl:''):'not paying back yet')}${kpi('Back per day',`<span class="${T.pace<0?'bad':''}">${fmt(T.pace)}</span>`,'profit after ingredients − fixed costs')}${kpi('Back per month',`<span class="${T.pace<0?'bad':''}">${fmt(T.pace*30)}</span>`,'same pace × 30 days')}${kpi('Profit so far',money(T.gp),'after ingredients')}</div>${T.days<14?'<p class="mut" style="font-size:13px;margin:0">Only '+fmt(T.days)+' day(s) of sales so far — the date gets more reliable after a few weeks.</p>':''}`}
+  ${small?`<span class="mut" style="display:block;margin-top:4px">${T.pace>0&&T.left>0?'At this pace: around '+dl:T.pace<=0?'Not paying back yet':'All back'}</span>`:''}</div>`;
+}
 function tgCalc(){
+  const hh=$('#tgHero');if(hh)hh.innerHTML='<h2 style="margin:0 0 8px">Where you are now</h2><div class="hero" style="grid-template-columns:1fr">'+tgHero(tgStatus())+'</div>';
   const o=$('#tgOut');if(!o)return;const c=ohCfg(),A=tgAuto(),O=ohInfo();
   const inv=+c.invest>0?+c.invest:A.v,mo=+c.months>0?+c.months:18,days=+c.days>0?+c.days:(+(S.data.settings.main||{}).beDays||30);
   const m=menuAll().filter(x=>x.price>0&&x.lines.length&&!isAddon(x)),w=m.some(x=>x.units>0),wt=x=>w?x.units:1,tw=m.reduce((s,x)=>s+wt(x),0);
